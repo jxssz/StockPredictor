@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>StockPredictor V2 · 回放控制台</title>
+<link rel="stylesheet" href="/style.css?v=3">
+</head>
+<body>
+<header class="top">
+  <div class="brand">StockPredictor <span>V2</span></div>
+  <nav><a href="/">今日预判</a><a href="/review.html">复盘</a><a href="/replay.html" class="on">回放</a><a href="/logic.html">逻辑说明</a></nav>
+  <span class="badge replay">历史回放</span>
+  <span class="meta">信号来自账本原文，只读、不可删改</span>
+</header>
+<main>
+  <section class="panel">
+    <div class="panel-h"><h2>回放控制台</h2><span class="sub">选一个交易日，按时间推进：信号只在它的 signal_time 到达后才出现，价格随当日分时走——用来核对「买点出现的时刻与当时涨幅」有没有滞后</span></div>
+    <div class="rp-controls">
+      <label>日期 <select id="rpDate"></select></label>
+      <button class="btn primary" id="rpPlay">播放</button>
+      <label>倍速 <select id="rpSpeed">
+        <option value="1">1x</option>
+        <option value="10" selected>10x</option>
+        <option value="60">60x</option>
+      </select></label>
+      <span class="rp-clock" id="rpClock">09:15</span>
+      <span class="rp-note" id="rpNote"></span>
+    </div>
+    <div class="rp-timeline">
+      <span class="scale">09:15</span>
+      <input type="range" id="rpTimeline" min="555" max="900" step="1" value="555">
+      <span class="scale">15:00</span>
+    </div>
+  </section>
+
+  <section class="panel">
+    <div class="panel-h"><h2>当日情绪</h2><span class="sub" id="rpApprox"></span></div>
+    <div id="rpSentiment"><span class="skel w40"></span></div>
+  </section>
+
+  <section class="panel">
+    <div class="panel-h"><h2>信号（历史回放）</h2><span class="sub">到点才出现；「出现时涨幅」= 信号时刻价格相对昨收的涨幅，用来验证买点是否滞后</span></div>
+    <div id="rpSignals"><div class="empty">选择日期后点播放，信号将按时间出现。</div></div>
+  </section>
+
+  <section class="panel">
+    <div class="panel-h"><h2>候选队列（当日口径）</h2><span class="sub">价格随回放时钟更新</span></div>
+    <div id="rpCandidates"><span class="skel w40"></span></div>
+  </section>
+
+  <section class="panel">
+    <div class="panel-h"><h2>连板梯队（当日）</h2></div>
+    <div id="rpLadder"><span class="skel w40"></span></div>
+  </section>
+</main>
+<footer>回放数据：信号与结算为账本原文；历史日期的分时若不可用，按日K开/高/低/收四点降级模拟并明确标注。回放仅用于核对信号时点，不构成投资建议。</footer>
+<script src="/replay.js?v=3"></script>
+</body>
+</html>

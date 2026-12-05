@@ -1,0 +1,155 @@
+// 首页：首屏用服务端内嵌 boot 数据立即渲染（不等 SSE），随后 SSE 增量（快照/行情/新信号/结算/心跳）。
+// 纯表格渲染，行内无按钮、不做详情跳转。价格变动只做 300ms 数字颜色闪烁，无位移动画。
+const $ = (id) => document.getElementById(id);
+const CH = { auction: '竞价预判', intraday: '盘中上车', tail: '尾盘预判' };
+const priceCell = new Map(); // code -> {el, price}
+let lastTickAt = Date.now();
+
+const pctClass = (v) => (v == null ? 'flat' : (v > 0 ? 'up' : (v < 0 ? 'down' : 'flat')));
+const fmtPct = (v) => (v == null ? '—' : (v > 0 ? '+' : '') + v.toFixed(2) + '%');
+const arrow = (v) => (v == null ? '' : (v > 0 ? '▲' : (v < 0 ? '▼' : '')));
+
+function renderIndices(list) {
+  const box = $('indices');
+  if (!box) return;
+  if (!list || !list.length) { box.innerHTML = '<span class="idx">指数 —</span>'; return; }
+  box.innerHTML = list.map((i) =>
+    `<span class="idx">${i.name}<b class="idx-v">${i.price}</b> <span class="${pctClass(i.pct)}">${arrow(i.pct)}${fmtPct(i.pct)}</span></span>`).join('');
+}
+
+function renderPreAuction(st) {
+  const panel = $('preAuctionPanel');
+  const box = $('preAuction');
+  if (!panel || !box) return;
+  const list = st.preAuction || [];
+  // 显示口径：
+  // - 空数组 → 整区块隐藏（不显示空盒子）。
+  // - 回放模式 → 只要有数据就渲染，标题旁标注「回放」。
+  // - 实盘模式 → 仅 09:25 竞价锁定前展示；过点自动隐藏。判断优先用 state 的
+  //   lastQuoteAt（无则 serverTime，均为服务端时间）换算本地时分是否已过 09:25；
+  //   时间字段缺失/判断不了时，兜底口径为「当日 signals 非空则隐藏」。
+  let show = list.length > 0;
+  const rpBadge = $('preAuctionReplay');
+  if (rpBadge) rpBadge.hidden = !(show && st.mode === 'replay');
+  if (show && st.mode === 'live') {
+    let past0925 = false;
+    const t = st.lastQuoteAt || st.serverTime;
+    if (t) {
+      const d = new Date(t);
+      if (!Number.isNaN(d.getTime())) past0925 = d.getHours() * 60 + d.getMinutes() > 9 * 60 + 25;
+    }
+    if (past0925 || (st.signals || []).length > 0) show = false;
+  }
+  panel.hidden = !show;
+  if (!show) return;
+  const rows = list.map((c) => `<tr>
+    <td class="l">${c.code}</td><td class="l">${c.name}</td><td class="l">${c.board}</td>
+    <td class="l"><span class="badge ${c.prevStatus === '涨停' ? 'prev-up' : 'prev-broken'}">${c.prevStatus}</span></td>
+    <td class="trigger">${c.note || ''}</td></tr>`).join('');
+  box.innerHTML = `<div class="tbl-wrap"><table><thead><tr><th class="l">代码</th><th class="l">名称</th><th class="l">板块</th>
+    <th class="l">昨日状态</th><th class="l">说明</th></tr></thead><tbody>${rows}</tbody></table></div>`;
+}
+
+function renderSignals(signals) {
+  const box = $('signals');
+  if (!signals.length) { box.innerHTML = '<div class="empty">今日暂无信号。平台宁可空仓，不凑数发信号。</div>'; return; }
+  const rows = signals.map((s) => {
+    const status = s.settled ? `已结算 ${s.exit_reason} ${fmtPct(s.ret_pct)}` : '持有中（T+1 结算）';
+    return `<tr class="sig-row">
+      <td class="l">${s.code}</td><td class="l">${s.name}${s.demo ? ' <span class="badge replay">回放</span>' : ''}</td>
+      <td class="l">${s.board}</td><td class="l">${CH[s.channel] || s.channel}</td>
+      <td>${s.signal_time}</td><td>${s.signal_price}</td>
+      <td data-price="${s.code}">${s.nowPrice ?? '—'}</td>
+      <td class="${pctClass(s.floatPct)}">${fmtPct(s.floatPct)}</td>
+      <td>${s.score}</td><td class="l">${status}</td>
+      <td class="l small">高开≥2%卖 / +6%止盈 / −3%止损 / 次日收盘卖</td></tr>`;
+  }).join('');
+  box.innerHTML = `<div class="tbl-wrap"><table><thead><tr>
+    <th class="l">代码</th><th class="l">名称</th><th class="l">板块</th><th class="l">通道</th>
+    <th>信号时间</th><th>信号价</th><th>现价</th><th>浮动%</th><th>分数</th><th class="l">状态</th><th class="l">出场规则</th>
+    </tr></thead><tbody>${rows}</tbody></table></div>`;
+  priceCell.clear();
+  box.querySelectorAll('[data-price]').forEach((el) => priceCell.set(el.dataset.price, { el, price: parseFloat(el.textContent) || null }));
+}
+
+function renderCandidates(list) {
+  const box = $('candidates');
+  if (!list.length) { box.innerHTML = '<div class="empty">暂无候选。</div>'; return; }
+  const rows = list.map((c) => `<tr>
+    <td class="l">${c.code}</td><td class="l">${c.name}</td><td class="l">${c.board}</td>
+    <td data-price="${c.code}">${c.price}</td><td class="${pctClass(c.pct)}">${fmtPct(c.pct)}</td>
+    <td class="trigger">${c.trigger}</td></tr>`).join('');
+  box.innerHTML = `<div class="tbl-wrap"><table><thead><tr><th class="l">代码</th><th class="l">名称</th><th class="l">板块</th>
+    <th>现价</th><th>涨幅</th><th class="l">等什么触发条件</th></tr></thead><tbody>${rows}</tbody></table></div>`;
+  box.querySelectorAll('[data-price]').forEach((el) => {
+    if (!priceCell.has(el.dataset.price)) priceCell.set(el.dataset.price, { el, price: parseFloat(el.textContent) || null });
+  });
+}
+
+function renderLadder(ladder) {
+  const box = $('ladder');
+  if (!ladder.length) { box.innerHTML = '<div class="empty">暂无涨停梯队数据。</div>'; return; }
+  box.innerHTML = ladder.map((g) => `<div class="ladder-group"><div class="boards">${g.boards} 连板（${g.items.length} 只）</div>` +
+    g.items.map((i) => `<span class="chip">${i.name} ${i.code} <span class="up">${fmtPct(i.pct)}</span></span>`).join('') + '</div>').join('');
+}
+
+function renderState(st) {
+  lastTickAt = Date.now();
+  renderIndices(st.indices);
+  const s = st.sentiment;
+  $('sentiment').textContent = s
+    ? `情绪：${s.level} · 涨停 ${s.limitUp} 家 · 炸板 ${s.broken} 家 · 炸板率 ${s.breakRate}%${s.frozen ? ' · ' + s.gateNote : ''}`
+    : '情绪 —';
+  const badge = $('modeBadge');
+  if (st.mode === 'replay') { badge.hidden = false; badge.textContent = `回放 · 数据日期 ${st.dataDate}`; }
+  else badge.hidden = true;
+  updateDelay(st.delaySec, st.mode, st.lastQuoteAt);
+  renderPreAuction(st);
+  renderSignals(st.signals || []); renderCandidates(st.candidates || []); renderLadder(st.ladder || []);
+}
+
+function updateDelay(delaySec, mode, lastQuoteAt) {
+  const el = $('delay');
+  if (mode !== 'live') { el.textContent = `回放模式（非实时）· 数据 ${lastQuoteAt ? new Date(lastQuoteAt).toLocaleString() : '—'}`; el.className = 'meta'; return; }
+  const d = delaySec == null ? Math.round((Date.now() - lastTickAt) / 1000) : delaySec;
+  el.textContent = `数据延迟 ${d}s / 最后更新 ${lastQuoteAt ? new Date(lastQuoteAt).toLocaleTimeString() : '—'}`;
+  el.className = 'meta' + (d > 10 ? ' badge warn' : '');
+}
+
+function applyQuotes(quotes) {
+  lastTickAt = Date.now();
+  for (const q of quotes || []) {
+    const cell = priceCell.get(q.code);
+    if (!cell) continue;
+    const old = cell.price;
+    cell.el.textContent = q.price;
+    if (old != null && q.price !== old) {
+      cell.el.classList.remove('flash-up', 'flash-down');
+      void cell.el.offsetWidth;
+      cell.el.classList.add(q.price > old ? 'flash-up' : 'flash-down');
+      setTimeout(() => cell.el.classList.remove('flash-up', 'flash-down'), 320);
+    }
+    cell.price = q.price;
+  }
+}
+
+// ① 首屏：服务端内嵌 boot 数据立即渲染
+try {
+  const bootEl = document.getElementById('boot');
+  if (bootEl) renderState(JSON.parse(bootEl.textContent));
+} catch { /* boot 缺失时等 SSE 快照 */ }
+
+// ② SSE 增量
+function connect() {
+  const es = new EventSource('/api/stream');
+  es.addEventListener('snapshot', (e) => renderState(JSON.parse(e.data)));
+  es.addEventListener('quote', (e) => { applyQuotes(JSON.parse(e.data)); });
+  es.addEventListener('signal', () => refresh());
+  es.addEventListener('settle', () => refresh());
+  es.addEventListener('heartbeat', (e) => { const d = JSON.parse(e.data); updateDelay(d.delaySec, d.mode, new Date().toISOString()); });
+  es.onerror = () => { /* EventSource 自动重连 */ };
+}
+async function refresh() {
+  try { renderState(await (await fetch('/api/state')).json()); } catch { /* 下次心跳再试 */ }
+}
+connect();

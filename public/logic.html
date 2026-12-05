@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>StockPredictor V2 · 逻辑说明</title>
+<link rel="stylesheet" href="/style.css?v=3">
+</head>
+<body>
+<header class="top">
+  <div class="brand">StockPredictor <span>V2</span></div>
+  <nav><a href="/">今日预判</a><a href="/review.html">复盘</a><a href="/replay.html">回放</a><a href="/logic.html" class="on">逻辑说明</a></nav>
+  <span class="meta">选股逻辑说明（与代码实现一致，原样公示）</span>
+</header>
+<main>
+<section class="panel">
+  <h2>产品定义</h2>
+  <p>预判平台：只发布「还能买得进去、且预判能上涨/涨停」的上车点。凡进入平台的股票 = 已按信号价买入，
+  <b>不可撤回、不可删除</b>（账本 append-only，SQLite 触发器禁止 UPDATE/DELETE，另有 JSONL 双写备份），
+  最早 T+1 才能按出场规则卖出，全程公开记账。</p>
+
+  <h2>统一硬过滤（所有通道先过这关）</h2>
+  <table class="logic"><tbody>
+    <tr><td>非 ST、非停牌（有现价且有成交量）</td></tr>
+    <tr><td>流通市值 15–500 亿元</td></tr>
+    <tr><td>当前未封死涨停；信号价距涨停价 ≥ 1.5% 空间（留上车余地）</td></tr>
+    <tr><td>已封死涨停的只进连板梯队展示，永不发买入信号</td></tr>
+  </tbody></table>
+
+  <h2>板块与涨停阈值（真实生效）</h2>
+  <table><thead><tr><th class="l">板块</th><th class="l">代码前缀</th><th>涨停幅度</th></tr></thead><tbody>
+    <tr><td class="l">沪深主板</td><td class="l">600/601/603/605/000/001/002/003</td><td>10%（ST 5%）</td></tr>
+    <tr><td class="l">创业板</td><td class="l">300/301</td><td>20%</td></tr>
+    <tr><td class="l">科创板</td><td class="l">688/689</td><td>20%</td></tr>
+    <tr><td class="l">北交所</td><td class="l">920/43/83/87</td><td>30%</td></tr>
+  </tbody></table>
+
+  <h2>三条信号通道</h2>
+  <table class="logic"><thead><tr><th class="l">通道</th><th class="l">触发条件</th><th class="l">信号价</th></tr></thead><tbody>
+    <tr><td class="l"><b>A 竞价预判</b>（09:25 锁定）</td>
+        <td>前置（必须）：昨日涨停封板或昨日断板（摸涨停价未封）+ 今日竞价高开 0.5%~4% + 竞价额 ≥ 1000 万 + 量比（估算）≥ 1.5（Episodic Pivot 改造）；非冰点日最多 3 只、冰点日只发最强 1 只，按量比排序。盘前先按昨日涨停/断板生成预选名单展示，09:25 竞价确认后锁定；回放用同一套 09:25 当时可知条件判定。</td>
+        <td>竞价价（开盘价）</td></tr>
+    <tr><td class="l"><b>B 盘中上车</b>（09:30–14:30）</td>
+        <td>盘中涨幅 2.5%~8%（其他板按涨停幅度等比：20% 板 5%~16%，30% 板 7.5%~24%）+ 突破日内高点（现价 ≥ 日内高点 99%）+ 最近 15 分钟量能 ≥ 前 15 分钟 1.8 倍 + 站上分时均价 + 换手 ≥ 1%（Stockbee Momentum Burst 改造）。同一只票全天只发一次。</td>
+        <td>触发时刻现价</td></tr>
+    <tr><td class="l"><b>C 尾盘预判</b>（14:45 锁定）</td>
+        <td>当日涨幅 3%~7% + 收盘价 ≥ 日内高点 97%（尾盘不回落）+ 近 15 日波动收缩（振幅 ≤ 15%）+ 5 日均价 ≥ 15 日均价（多头贴顶，VCP 改造）。目标次日。</td>
+        <td>收盘价</td></tr>
+  </tbody></table>
+
+  <h2>情绪闸门</h2>
+  <p>当日涨停家数 &lt; 25 或炸板率 &gt; 50%：只允许 A 通道发 1 只最强信号并标注「冰点试错」，B/C 通道关闭。平台宁可空仓，不许凑数发信号。</p>
+
+  <h2>出场规则（T+1，写死，保守口径）</h2>
+  <table class="logic"><tbody>
+    <tr><td>次日高开 ≥ 2% → 以开盘价（竞价）卖出</td></tr>
+    <tr><td>次日盘中跌破信号价 −3% → 止损价卖出</td></tr>
+    <tr><td>次日盘中触及信号价 +6% → 止盈价卖出</td></tr>
+    <tr><td><b>同一天既触止损又触止盈 → 按止损计</b>（真钱先认亏）</td></tr>
+    <tr><td>其余 → 次日收盘价卖出</td></tr>
+    <tr><td>所有收益统一扣 0.15% 交易成本；结算结果只追加进账本，永久展示在复盘页</td></tr>
+  </tbody></table>
+
+  <h2>候选队列</h2>
+  <p>未触发买点的预备名单，最多 20 只，每只写明触发条件（例如：涨幅达 2.5% 且突破日内高点、15 分钟量能放大 1.8 倍、站上分时均价）。触发即转信号并锁定；未触发收盘自动过期，不留痕到第二天。平台没有观察池、没有自选、没有持仓功能。</p>
+
+  <h2>逻辑来源</h2>
+  <p class="small">经 find-skills 检索借鉴：Stockbee Momentum Burst（突破+量能扩张+收盘位置+失败过滤）、VCP 波动收缩（趋势中波动逐级收缩临近枢轴）、Episodic Pivot（催化跳空+放量枢轴），均按 A 股 T+1 与涨停制度改造；数据组织参考 akshare-stock 的 A 股数据方式，运行时使用免费腾讯/新浪接口（零 Key）。以上为规则借鉴，不代表策略已被回测证明有效——有效性以复盘页账本实绩为准。</p>
+</section>
+</main>
+<footer>本页内容与 lib/engine.js / lib/settle.js 实现保持一致；规则变更必须先改本页与代码并同步记账说明。</footer>
+</body>
+</html>

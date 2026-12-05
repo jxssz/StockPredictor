@@ -1,0 +1,89 @@
+/* StockPredictor V2 — 现代浅色股票终端
+   背景 #f2f4f7，白色圆角面板 + 极淡阴影；涨红跌绿只在数字与小箭头；
+   悬停/选中行浅蓝 #eef4fb；信号行左侧 3px 蓝色标记条；无大色块/渐变/位移动画。 */
+* { box-sizing: border-box; }
+body { margin: 0; background: #f2f4f7; color: #1f2733; font: 14px/1.55 -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif; }
+a { color: #2563a8; text-decoration: none; }
+a:hover { text-decoration: underline; }
+.num, td, .idx-v { font-variant-numeric: tabular-nums; }
+
+/* ── 顶栏 ── */
+header.top { position: sticky; top: 0; z-index: 40; background: #fff; border-bottom: 1px solid #e3e8ee;
+  padding: 10px 20px; display: flex; flex-wrap: wrap; gap: 8px 22px; align-items: center;
+  box-shadow: 0 1px 2px rgba(16,24,40,.04); }
+header.top .brand { font-size: 17px; font-weight: 700; letter-spacing: .2px; }
+header.top .brand span { color: #2563a8; }
+header.top nav a { margin-right: 14px; font-size: 14px; color: #40506a; }
+header.top nav a.on { color: #2563a8; font-weight: 600; }
+.indices { display: flex; gap: 18px; flex-wrap: wrap; }
+.idx { font-size: 13px; color: #5b6b82; }
+.idx b { font-weight: 600; color: #1f2733; margin-left: 4px; }
+.meta { color: #66788f; font-size: 13px; }
+.badge { display: inline-block; border: 1px solid #c9d4e2; border-radius: 999px; padding: 0 8px; font-size: 12px; color: #40506a; background: #f4f7fa; }
+.badge.warn { border-color: #d8a400; color: #8a6d00; background: #fffbe6; }
+.badge.replay { border-color: #9db8d6; color: #2563a8; background: #eef4fb; }
+.badge.prev-up { border-color: #e5b4b4; color: #c81e1e; background: #fdf3f3; }
+.badge.prev-broken { border-color: #ecc9a3; color: #b25e00; background: #fdf6ec; }
+.btn { display: inline-block; border: 1px solid #2563a8; color: #2563a8; background: #fff; border-radius: 6px;
+  padding: 3px 14px; font-size: 13.5px; font-weight: 600; cursor: pointer; }
+.btn:hover { background: #eef4fb; text-decoration: none; }
+.btn.primary { background: #2563a8; color: #fff; }
+.btn.primary:hover { background: #1f5490; }
+.btn[disabled] { opacity: .45; cursor: default; }
+
+/* ── 面板与区块 ── */
+main { max-width: 1220px; margin: 0 auto; padding: 18px 20px 44px; }
+section.panel, .panel { background: #fff; border: 1px solid #e3e8ee; border-radius: 8px;
+  box-shadow: 0 1px 3px rgba(16,24,40,.06); padding: 16px 20px 18px; margin-bottom: 18px; }
+.panel-h { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 14px; margin-bottom: 10px; }
+.panel-h h2, h2.sec { font-size: 15.5px; font-weight: 600; margin: 0; }
+section.panel > h2 { font-size: 15.5px; font-weight: 600; margin: 18px 0 8px; }
+section.panel > h2:first-child { margin-top: 0; }
+.panel-h .sub { color: #66788f; font-size: 12.5px; }
+h2.sec { margin: 4px 0 10px; }
+
+/* ── 表格 ── */
+.tbl-wrap { overflow-x: auto; }
+table { width: 100%; border-collapse: collapse; }
+th, td { padding: 6px 9px; text-align: right; white-space: nowrap; font-size: 13.5px; border-bottom: 1px solid #edf1f5; }
+thead th { position: sticky; top: 0; background: #f7f9fb; color: #5b6b82; font-weight: 500; font-size: 13px; z-index: 1; }
+tbody tr:nth-child(even) { background: #fafbfc; }
+tbody tr:hover { background: #eef4fb; }
+td.l, th.l { text-align: left; }
+tbody tr:last-child td { border-bottom: none; }
+tr.sig-row td:first-child { box-shadow: inset 3px 0 0 #2563eb; }
+tr.just-in td { background: #eef4fb; transition: background-color 1.2s ease; }
+.up { color: #c81e1e; } .down { color: #1a8a4a; } .flat { color: #66788f; }
+.flash-up { color: #c81e1e !important; transition: color .3s; }
+.flash-down { color: #1a8a4a !important; transition: color .3s; }
+.empty { color: #66788f; padding: 12px 2px; }
+.small { font-size: 12.5px; color: #66788f; }
+.trigger { white-space: normal; text-align: left; color: #5b6b82; font-size: 12.5px; min-width: 260px; }
+
+/* ── 骨架行（数据未就绪时占位，禁止空白区块） ── */
+.skel { display: inline-block; height: 12px; width: 72%; border-radius: 4px; background: #eceff3; }
+.skel.w40 { width: 40%; } .skel.w90 { width: 90%; }
+
+/* ── 梯队 ── */
+.ladder-group { margin-bottom: 10px; }
+.ladder-group .boards { font-weight: 600; margin-bottom: 4px; font-size: 13.5px; }
+.chip { display: inline-block; margin: 0 12px 4px 0; font-variant-numeric: tabular-nums; font-size: 13px; }
+
+/* ── 统计卡（复盘） ── */
+.cards { display: flex; flex-wrap: wrap; gap: 10px; }
+.stat { background: #fff; border: 1px solid #e3e8ee; border-radius: 8px; box-shadow: 0 1px 3px rgba(16,24,40,.05);
+  padding: 10px 16px; min-width: 138px; }
+.stat .k { color: #66788f; font-size: 12.5px; } .stat .v { font-size: 20px; font-weight: 600; font-variant-numeric: tabular-nums; }
+
+/* ── 回放控制台 ── */
+.rp-controls { display: flex; flex-wrap: wrap; gap: 10px 16px; align-items: center; }
+.rp-controls select, .rp-controls input[type="text"] { font-size: 14px; padding: 4px 8px; border: 1px solid #c9d4e2; border-radius: 6px; background: #fff; }
+.rp-clock { font-size: 22px; font-weight: 700; font-variant-numeric: tabular-nums; min-width: 86px; }
+.rp-timeline { display: flex; align-items: center; gap: 12px; margin-top: 12px; }
+.rp-timeline input[type="range"] { flex: 1; accent-color: #2563a8; }
+.rp-timeline .scale { color: #66788f; font-size: 12.5px; font-variant-numeric: tabular-nums; }
+.rp-note { color: #8a6d00; font-size: 12.5px; }
+
+code { background: #f0f3f6; padding: 0 4px; border-radius: 3px; }
+.logic td { white-space: normal; text-align: left; }
+footer { color: #8a97a8; font-size: 12.5px; max-width: 1220px; margin: 0 auto; padding: 0 20px 26px; }

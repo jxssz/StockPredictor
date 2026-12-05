@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>StockPredictor V2 · 今日预判</title>
+<link rel="stylesheet" href="/style.css?v=4">
+</head>
+<body>
+<header class="top">
+  <div class="brand">StockPredictor <span>V2</span></div>
+  <nav><a href="/" class="on">今日预判</a><a href="/review.html">复盘</a><a href="/replay.html">回放</a><a href="/logic.html">逻辑说明</a></nav>
+  <div class="indices" id="indices"><span class="idx">指数加载中…</span></div>
+  <span class="meta" id="sentiment">情绪加载中…</span>
+  <span class="badge replay" id="modeBadge" hidden>回放</span>
+  <a class="btn" id="replayBtn" href="/replay.html">回放控制台</a>
+  <span class="meta" id="delay">数据延迟 —</span>
+</header>
+<main>
+  <section class="panel" id="preAuctionPanel" hidden>
+    <div class="panel-h"><h2>盘前预选（09:25 竞价确认后锁定）</h2><span class="badge replay" id="preAuctionReplay" hidden>回放</span><span class="sub">昨日涨停 / 断板的票，盘前先亮出来做准备；不在名单里，竞价再强也不发信号</span></div>
+    <div id="preAuction"></div>
+  </section>
+  <section class="panel">
+    <div class="panel-h"><h2>今日信号</h2><span class="sub">已锁定 = 已按信号价买入，不可撤回，最早 T+1 按出场规则卖出</span></div>
+    <div id="signals">
+      <div class="tbl-wrap"><table><thead><tr>
+        <th class="l">代码</th><th class="l">名称</th><th class="l">板块</th><th class="l">通道</th>
+        <th>信号时间</th><th>信号价</th><th>现价</th><th>浮动%</th><th>分数</th><th class="l">状态</th><th class="l">出场规则</th>
+      </tr></thead><tbody>
+        <tr><td class="l"><span class="skel w40"></span></td><td class="l"><span class="skel"></span></td><td class="l"><span class="skel w40"></span></td><td class="l"><span class="skel"></span></td><td><span class="skel w40"></span></td><td><span class="skel w40"></span></td><td><span class="skel w40"></span></td><td><span class="skel w40"></span></td><td><span class="skel w40"></span></td><td class="l"><span class="skel"></span></td><td class="l"><span class="skel w90"></span></td></tr>
+        <tr><td class="l"><span class="skel w40"></span></td><td class="l"><span class="skel"></span></td><td class="l"><span class="skel w40"></span></td><td class="l"><span class="skel"></span></td><td><span class="skel w40"></span></td><td><span class="skel w40"></span></td><td><span class="skel w40"></span></td><td><span class="skel w40"></span></td><td><span class="skel w40"></span></td><td class="l"><span class="skel"></span></td><td class="l"><span class="skel w90"></span></td></tr>
+      </tbody></table></div>
+    </div>
+  </section>
+  <section class="panel">
+    <div class="panel-h"><h2>候选队列</h2><span class="sub">未触发，最多 20 只；触发即转信号并锁定，未触发收盘自动过期</span></div>
+    <div id="candidates">
+      <div class="tbl-wrap"><table><thead><tr><th class="l">代码</th><th class="l">名称</th><th class="l">板块</th>
+        <th>现价</th><th>涨幅</th><th class="l">等什么触发条件</th></tr></thead><tbody>
+        <tr><td class="l"><span class="skel w40"></span></td><td class="l"><span class="skel"></span></td><td class="l"><span class="skel w40"></span></td><td><span class="skel w40"></span></td><td><span class="skel w40"></span></td><td class="l"><span class="skel w90"></span></td></tr>
+      </tbody></table></div>
+    </div>
+  </section>
+  <section class="panel">
+    <div class="panel-h"><h2>连板梯队</h2><span class="sub">只读展示，已封死涨停不发买入信号</span></div>
+    <div id="ladder"><span class="skel w40"></span></div>
+  </section>
+</main>
+<footer>信号账本 append-only：信号一经发布永不删除/修改，结算结果只追加。回放模式下信号为最近交易日数据复现的演示信号（标注「回放」），不计入正式战绩。本页仅为信号记录与复盘工具，不构成投资建议。</footer>
+<!--BOOT-->
+<script src="/app.js?v=4"></script>
+</body>
+</html>

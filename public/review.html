@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>StockPredictor V2 · 复盘</title>
+<link rel="stylesheet" href="/style.css?v=3">
+</head>
+<body>
+<header class="top">
+  <div class="brand">StockPredictor <span>V2</span></div>
+  <nav><a href="/">今日预判</a><a href="/review.html" class="on">复盘</a><a href="/replay.html">回放</a><a href="/logic.html">逻辑说明</a></nav>
+  <span class="meta">复盘 · 账本报表：全部数据来自不可变账本（append-only），信号不可删除/修改</span>
+</header>
+<main>
+  <section class="panel">
+  <div class="panel-h"><h2>总账</h2><span class="sub">正式信号，已结算口径；回放演示单独统计，不混入战绩</span></div>
+  <div class="cards" id="stats"></div>
+  <div class="cards" id="demoStats" style="margin-top:10px"></div>
+  </section>
+  <section class="panel">
+  <div class="panel-h"><h2>累计收益曲线</h2><span class="sub">正式信号，单位 %，逐笔累加</span></div>
+  <div id="curve" class="empty">暂无已结算信号</div>
+  </section>
+  <section class="panel">
+  <div class="panel-h"><h2>按通道</h2></div>
+  <div id="byChannel"></div>
+  </section>
+  <section class="panel">
+  <div class="panel-h"><h2>按分数段校准</h2><span class="sub">分数 → 真实胜率</span></div>
+  <div id="byScore"></div>
+  </section>
+  <section class="panel">
+  <div class="panel-h"><h2>逐笔明细</h2><span class="sub">每行可「回放这一天」，按时间重看信号出现时刻</span></div>
+  <div class="small" style="margin-bottom:6px">
+    <a href="#" id="prevDay">← 前一日</a> · <span id="dayLabel"></span> · <a href="#" id="nextDay">后一日 →</a> · <a href="#" id="allDays">全部</a>
+  </div>
+  <div id="detail"></div>
+  </section>
+</main>
+<footer>结算口径：T+1 按出场规则（高开≥2%竞价卖 / 同日止损优先 / −3%止损 / +6%止盈 / 次日收盘卖），收益扣 0.15% 成本。胜 = 结算收益 &gt; 0。</footer>
+<script>
+const CH = { auction: '竞价预判', intraday: '盘中上车', tail: '尾盘预判' };
+const fp = (v) => (v == null ? '—' : (v > 0 ? '+' : '') + v + '%');
+const cls = (v) => (v == null ? 'flat' : (v > 0 ? 'up' : (v < 0 ? 'down' : 'flat')));
+function statCards(el, title, a, total) {
+  el.innerHTML = [`信号总数|${total}`, `已结算|${a.n}`, `胜率|${a.winRate == null ? '—' : a.winRate + '%'}`,
+    `盈亏比|${a.payoff ?? '—'}`, `期望/笔|${fp(a.expectancy)}`, `累计收益|${fp(a.cumRet)}`]
+    .map((s) => { const [k, v] = s.split('|'); return `<div class="stat"><div class="k">${title} · ${k}</div><div class="v">${v}</div></div>`; }).join('');
+}
+function aggTable(obj, label) {
+  const rows = Object.entries(obj).map(([k, a]) =>
+    `<tr><td class="l">${label === '通道' ? (CH[k] || k) : k}</td><td>${a.n}</td><td>${a.winRate == null ? '—' : a.winRate + '%'}</td><td>${a.payoff ?? '—'}</td><td class="${cls(a.expectancy)}">${fp(a.expectancy)}</td><td class="${cls(a.cumRet)}">${fp(a.cumRet)}</td></tr>`).join('');
+  return `<div class="tbl-wrap"><table><thead><tr><th class="l">${label}</th><th>已结算</th><th>胜率</th><th>盈亏比</th><th>期望/笔</th><th>累计</th></tr></thead><tbody>${rows}</tbody></table></div>`;
+}
+function drawCurve(curve) {
+  if (!curve.length) return;
+  const w = 1120, h = 180, pad = 8;
+  const vals = [0, ...curve.map((c) => c.cum)];
+  const min = Math.min(...vals), max = Math.max(...vals), span = (max - min) || 1;
+  const pts = vals.map((v, i) => `${(pad + i * (w - 2 * pad) / Math.max(1, vals.length - 1)).toFixed(1)},${(h - pad - (v - min) / span * (h - 2 * pad)).toFixed(1)}`).join(' ');
+  const zeroY = (h - pad - (0 - min) / span * (h - 2 * pad)).toFixed(1);
+  document.getElementById('curve').className = '';
+  document.getElementById('curve').innerHTML =
+    `<svg width="100%" viewBox="0 0 ${w} ${h}" style="background:#fff;border:1px solid #e3e8ee;border-radius:6px">
+      <line x1="0" y1="${zeroY}" x2="${w}" y2="${zeroY}" stroke="#ccc"/>
+      <polyline points="${pts}" fill="none" stroke="#2563a8" stroke-width="1.5"/></svg>
+     <div class="small">区间 ${min}% ~ ${max}% · 共 ${curve.length} 笔结算</div>`;
+}
+let day = null;
+async function loadDetail() {
+  const url = day ? `/api/signals?date=${day}` : '/api/signals';
+  const { items } = await (await fetch(url)).json();
+  document.getElementById('dayLabel').textContent = day || '全部日期';
+  if (!items.length) { document.getElementById('detail').innerHTML = '<div class="empty">无信号记录</div>'; return; }
+  const rows = items.map((s) => `<tr>
+    <td class="l">${s.signal_date}</td><td class="l">${s.code}</td><td class="l">${s.name}${s.demo ? ' <span class="badge replay">回放</span>' : ''}</td>
+    <td class="l">${CH[s.channel] || s.channel}</td><td>${s.signal_time}</td><td>${s.signal_price}</td><td>${s.score}</td>
+    <td>${s.exit_price ?? '—'}</td><td class="l">${s.exit_reason ?? '持有中'}</td>
+    <td class="${cls(s.ret_pct)}">${s.ret_pct == null ? '—' : fp(s.ret_pct)}</td>
+    <td class="l"><a href="/replay.html?date=${s.signal_date}">回放这一天</a></td></tr>`).join('');
+  document.getElementById('detail').innerHTML = `<div class="tbl-wrap"><table><thead><tr>
+    <th class="l">日期</th><th class="l">代码</th><th class="l">名称</th><th class="l">通道</th><th>信号时间</th>
+    <th>入场价</th><th>分数</th><th>出场价</th><th class="l">出场原因</th><th>收益</th><th class="l">回放</th></tr></thead><tbody>${rows}</tbody></table></div>`;
+}
+function shiftDay(delta) {
+  const d = day ? new Date(day + 'T12:00:00') : new Date();
+  d.setDate(d.getDate() + delta);
+  day = d.toLocaleDateString('sv-SE');
+  loadDetail();
+}
+document.getElementById('prevDay').onclick = (e) => { e.preventDefault(); shiftDay(-1); };
+document.getElementById('nextDay').onclick = (e) => { e.preventDefault(); shiftDay(1); };
+document.getElementById('allDays').onclick = (e) => { e.preventDefault(); day = null; loadDetail(); };
+(async () => {
+  const st = await (await fetch('/api/review')).json();
+  statCards(document.getElementById('stats'), '正式', st.live, st.totalSignals);
+  statCards(document.getElementById('demoStats'), '回放演示', st.demo, st.totalDemo);
+  document.getElementById('byChannel').innerHTML = aggTable(st.byChannel, '通道');
+  document.getElementById('byScore').innerHTML = aggTable(st.byScore, '分数段');
+  drawCurve(st.curve);
+  loadDetail();
+})();
+</script>
+</body>
+</html>
