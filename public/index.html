@@ -4,17 +4,19 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>StockPredictor V2 · 今日预判</title>
-<link rel="stylesheet" href="/style.css?v=4">
+<link rel="stylesheet" href="/style.css?v=5">
 </head>
 <body>
 <header class="top">
-  <div class="brand">StockPredictor <span>V2</span></div>
-  <nav><a href="/" class="on">今日预判</a><a href="/review.html">复盘</a><a href="/replay.html">回放</a><a href="/logic.html">逻辑说明</a></nav>
-  <div class="indices" id="indices"><span class="idx">指数加载中…</span></div>
-  <span class="meta" id="sentiment">情绪加载中…</span>
-  <span class="badge replay" id="modeBadge" hidden>回放</span>
-  <a class="btn" id="replayBtn" href="/replay.html">回放控制台</a>
-  <span class="meta" id="delay">数据延迟 —</span>
+  <div class="top-row">
+    <div class="brand">StockPredictor <span>V2</span></div>
+    <nav><a href="/" class="on">今日预判</a><a href="/review.html">复盘</a><a href="/replay.html">回放</a><a href="/logic.html">逻辑说明</a><a href="https://blog.jxihub.cn" target="_blank" rel="noopener">博客 · 留言 ↗</a></nav>
+    <span class="meta" id="sentiment">情绪加载中…</span>
+    <span class="badge replay" id="modeBadge" hidden>回放</span>
+    <a class="btn" id="replayBtn" href="/replay.html">回放控制台</a>
+    <span class="meta" id="delay">数据延迟 —</span>
+  </div>
+  <div class="indexbar"><div class="indices" id="indices"><span class="idx">指数加载中…</span></div></div>
 </header>
 <main>
   <section class="panel" id="preAuctionPanel" hidden>
@@ -49,6 +51,6 @@
 </main>
 <footer>信号账本 append-only：信号一经发布永不删除/修改，结算结果只追加。回放模式下信号为最近交易日数据复现的演示信号（标注「回放」），不计入正式战绩。本页仅为信号记录与复盘工具，不构成投资建议。</footer>
 <!--BOOT-->
-<script src="/app.js?v=4"></script>
+<script src="/app.js?v=5"></script>
 </body>
 </html>
