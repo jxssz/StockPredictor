@@ -4,19 +4,21 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>StockPredictor V2 · 今日预判</title>
-<link rel="stylesheet" href="/style.css?v=5">
+<link rel="stylesheet" href="/style.css?v=6">
 </head>
 <body>
 <header class="top">
   <div class="top-row">
     <div class="brand">StockPredictor <span>V2</span></div>
     <nav><a href="/" class="on">今日预判</a><a href="/review.html">复盘</a><a href="/replay.html">回放</a><a href="/logic.html">逻辑说明</a><a href="https://blog.jxihub.cn" target="_blank" rel="noopener">博客 · 留言 ↗</a></nav>
+    <span class="meta" id="delay">数据延迟 —</span>
+  </div>
+  <div class="indexbar">
+    <div class="indices" id="indices"><span class="idx">指数加载中…</span></div>
     <span class="meta" id="sentiment">情绪加载中…</span>
     <span class="badge replay" id="modeBadge" hidden>回放</span>
     <a class="btn" id="replayBtn" href="/replay.html">回放控制台</a>
-    <span class="meta" id="delay">数据延迟 —</span>
   </div>
-  <div class="indexbar"><div class="indices" id="indices"><span class="idx">指数加载中…</span></div></div>
 </header>
 <main>
   <section class="panel" id="preAuctionPanel" hidden>
