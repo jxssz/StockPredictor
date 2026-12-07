@@ -95,9 +95,14 @@ function renderSignals(signals, dataDate) {
   });
 }
 
-function renderCandidates(list) {
+function renderCandidates(list, st) {
   const box = $('candidates');
-  if (!list.length) { box.innerHTML = '<div class="empty">暂无候选。</div>'; return; }
+  if (!list.length) {
+    const b = st && st.bScan;
+    const blocked = st && st.mode === 'live' && b && (b.paused || b.gate || (b.cap != null && b.emittedToday >= b.cap));
+    box.innerHTML = `<div class="empty">${blocked ? '盘中通道今日已达上限（或已暂停），候选触发也不会转信号，故不再展示。' : '暂无候选。'}</div>`;
+    return;
+  }
   const rows = list.map((c) => `<tr>
     <td class="l">${c.code}</td><td class="l">${c.name}</td><td class="l">${c.board}</td>
     <td data-price="${c.code}">${c.price}</td><td data-pct="${c.code}" class="${pctClass(c.pct)}">${fmtPct(c.pct)}</td>
@@ -149,7 +154,7 @@ function renderState(st) {
   else badge.hidden = true;
   updateDelay(st.delaySec, st.mode, st.lastQuoteAt);
   renderPreAuction(st);
-  renderSignals(st.signals || [], st.dataDate); renderCandidates(st.candidates || []); renderBScan(st); renderLadder(st.ladder || []);
+  renderSignals(st.signals || [], st.dataDate); renderCandidates(st.candidates || [], st); renderBScan(st); renderLadder(st.ladder || []);
 }
 
 function updateDelay(delaySec, mode, lastQuoteAt) {

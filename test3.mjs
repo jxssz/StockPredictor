@@ -70,7 +70,7 @@ engine.quotes = new Map([
 ]);
 
 console.log('[preAuction] 实盘口径（目标日 = 昨日）');
-await engine.buildPreAuction();
+await engine.buildPreAuction(560); // 模拟 09:20（过 09:35 后实盘不再构建）
 const pa = engine.preAuction;
 const paA = pa.find((x) => x.code === '600001');
 const paC = pa.find((x) => x.code === '600003');
@@ -357,6 +357,20 @@ console.log('[board-cap] 主板资格 / 通道上限 / 期望分排序 / 暂停�
   ok(CHANNEL_CAPS.intraday === 3 && CHANNEL_CAPS.tail === 3 && CHANNEL_CAPS.auction === 3, '通道上限 A3/B3/C3');
 
   ok(pausedChannels('intraday,tail').has('intraday') && pausedChannels('').size === 0 && pausedChannels(undefined).size === 0, '暂停开关解析 SP_PAUSED_CHANNELS');
+  // 候选队列收敛：最多 5 只；盘中达上限时不展示（触发也不会转信号）
+  const dirCand = fs.mkdtempSync(path.join(os.tmpdir(), 'spv2-test3cand-'));
+  const engCand = new Engine(new Ledger(dirCand), () => {});
+  engCand.mode = 'live'; engCand.dataDate = '2026-12-07';
+  engCand.quotes = new Map(Array.from({ length: 8 }, (_, i) => {
+    const code = `60000${i}`;
+    return [code, { code, name: `测试股${i}`, price: 10.24, prevClose: 10, pct: 2.4, high: 10.24, volume: 1000, amountWan: 5000 - i * 100, floatCapYi: 80, turnoverPct: 2 }];
+  }));
+  engCand.bScan = null;
+  engCand.buildCandidates();
+  ok(engCand.candidates.length === 5, `候选队列上限 5 只（实得 ${engCand.candidates.length}）`);
+  engCand.bScan = { paused: false, gate: false, cap: 3, emittedToday: 3 };
+  engCand.buildCandidates();
+  ok(engCand.candidates.length === 0, '盘中达上限时候选不展示');
   ok(channelCaps({}).intraday === 3 && channelCaps({ SP_CAP_INTRADAY: '2' }).intraday === 2 && channelCaps({ SP_CAP_TAIL: '0' }).tail === 0 && channelCaps({ SP_CAP_AUCTION: 'x' }).auction === 3, '通道上限可配置 SP_CAP_*（非法值回退默认）');
 
   const outCap = engC._finishBScan({ time: '13:05', gate: false, windowOpen: true, paused: false, cap: 3, emittedToday: 3, qualified: 0, preCount: 30, minuteOk: 30, minuteFail: 0, statsNull: 0, emitted: 0, volAccelTop: [{ code: '600001', name: 'x', pct: 3, volAccel: 2.5, vwapOk: true }], note: '' });
