@@ -7,7 +7,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { Ledger } from './lib/ledger.js';
-import { Engine, boardStatusAt, prevBoardStatus, hardFilter, channelRemain, pausedChannels, bExpectationScore, selectByExpectation, CHANNEL_CAPS } from './lib/engine.js';
+import { Engine, boardStatusAt, prevBoardStatus, hardFilter, channelRemain, pausedChannels, bExpectationScore, selectByExpectation, CHANNEL_CAPS, channelCaps } from './lib/engine.js';
 import { isMainBoard } from './lib/board.js';
 import { parseSinaDailyRows, parseSinaMinuteRows, minuteStats, tradingOffsetOf } from './lib/quotes.js';
 import { evaluateExitTrigger, exitRetPct } from './lib/settle.js';
@@ -353,6 +353,7 @@ console.log('[board-cap] 主板资格 / 通道上限 / 期望分排序 / 暂停�
   ok(CHANNEL_CAPS.intraday === 3 && CHANNEL_CAPS.tail === 2 && CHANNEL_CAPS.auction === 3, '通道上限 A3/B3/C2');
 
   ok(pausedChannels('intraday,tail').has('intraday') && pausedChannels('').size === 0 && pausedChannels(undefined).size === 0, '暂停开关解析 SP_PAUSED_CHANNELS');
+  ok(channelCaps({}).intraday === 3 && channelCaps({ SP_CAP_INTRADAY: '2' }).intraday === 2 && channelCaps({ SP_CAP_TAIL: '0' }).tail === 0 && channelCaps({ SP_CAP_AUCTION: 'x' }).auction === 3, '通道上限可配置 SP_CAP_*（非法值回退默认）');
 
   const outCap = engC._finishBScan({ time: '13:05', gate: false, windowOpen: true, paused: false, cap: 3, emittedToday: 3, qualified: 0, preCount: 30, minuteOk: 30, minuteFail: 0, statsNull: 0, emitted: 0, volAccelTop: [{ code: '600001', name: 'x', pct: 3, volAccel: 2.5, vwapOk: true }], note: '' });
   ok(outCap.note.includes('已达上限3只'), 'bScan 结论区分「已达上限」与量能未达');
