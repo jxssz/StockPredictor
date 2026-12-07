@@ -146,8 +146,17 @@ function applyQuotes(quotes) {
     if (old != null && q.price !== old) {
       cell.el.classList.remove('flash-up', 'flash-down');
       void cell.el.offsetWidth;
-      cell.el.classList.add(q.price > old ? 'flash-up' : 'flash-down');
+      const up = q.price > old;
+      cell.el.classList.add(up ? 'flash-up' : 'flash-down');
       setTimeout(() => cell.el.classList.remove('flash-up', 'flash-down'), 320);
+      // 整行闪烁（同花顺式）：只闪现价格子看不见，行底色涨红跌绿闪一下
+      const row = cell.el.closest('tr');
+      if (row) {
+        row.classList.remove('rowflash-up', 'rowflash-down');
+        void row.offsetWidth;
+        row.classList.add(up ? 'rowflash-up' : 'rowflash-down');
+        setTimeout(() => row.classList.remove('rowflash-up', 'rowflash-down'), 650);
+      }
     }
     cell.price = q.price;
     // 同步重算百分比格：信号行浮动%（对信号价）/ 候选行涨幅%（对昨收反推值）

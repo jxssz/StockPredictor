@@ -58,6 +58,9 @@ tr.just-in td { background: #eef4fb; transition: background-color 1.2s ease; }
 .up { color: #c81e1e; } .down { color: #1a8a4a; } .flat { color: #66788f; }
 .flash-up { color: #c81e1e !important; transition: color .3s; }
 .flash-down { color: #1a8a4a !important; transition: color .3s; }
+tbody td { transition: background-color .45s ease; }
+tr.rowflash-up td { background-color: #fbdcdc !important; transition: background-color .08s; }
+tr.rowflash-down td { background-color: #d8f0e0 !important; transition: background-color .08s; }
 .empty { color: #66788f; padding: 12px 2px; }
 .small { font-size: 12.5px; color: #66788f; }
 .trigger { white-space: normal; text-align: left; color: #5b6b82; font-size: 12.5px; min-width: 260px; }
