@@ -337,7 +337,11 @@ console.log('[board-cap] 主板资格 / 通道上限 / 期望分排序 / 暂停�
   ok(engC._emitSignal({ signal_date: today, signal_time: '11:00', code: '688765', name: '科创票', board: '科创板', channel: 'intraday', signal_price: 33, score: 90, reason: 't', demo: 0 }) === null, '_emitSignal 兜底拒绝非主板锁定');
   ok(ledC.listSignals({ date: today }).length === 0, '非主板信号未落账本');
 
-  ok(bExpectationScore(2.5, 1.8) === 74 && bExpectationScore(8, 3.8) === 96, 'B 期望分公式：55+量能(≤25)+涨幅(≤20)');
+  // B 期望分 v2：量能30+均价位置20+涨幅空间20+昨板15+市值15
+  const bStrong = bExpectationScore({ pct: 3, volAccel: 3.5, vwapExtPct: 0.5, prevStatus: '涨停', floatCapYi: 80 });
+  const bChase = bExpectationScore({ pct: 7.5, volAccel: 3.5, vwapExtPct: 7, prevStatus: null, floatCapYi: 400 });
+  ok(bStrong > bChase + 30, `B 期望分：贴均价+昨涨停+空间大 >> 追尖顶（${bStrong} vs ${bChase}）`);
+  ok(bExpectationScore({ pct: 2.5, volAccel: 1.8, vwapExtPct: 0, prevStatus: null, floatCapYi: 0 }) === 48, 'B 期望分基准值（量能0+均价20+空间15+昨板5+市值未知8=48）');
   const sel = selectByExpectation([
     { q: { code: '600001', amountWan: 5000 }, score: 80 },
     { q: { code: '600002', amountWan: 9000 }, score: 90 },
@@ -350,7 +354,7 @@ console.log('[board-cap] 主板资格 / 通道上限 / 期望分排序 / 暂停�
   ledC.addSignal({ signal_date: today, signal_time: '11:06', code: '002980', name: '乙', board: '主板', channel: 'intraday', signal_price: 72, score: 86, reason: 't', demo: 0 });
   const rem = channelRemain(ledC, today, 'intraday', CHANNEL_CAPS.intraday);
   ok(rem.already === 2 && rem.remain === 1, 'B 通道日上限按累计扣减（3-2=1）');
-  ok(CHANNEL_CAPS.intraday === 3 && CHANNEL_CAPS.tail === 2 && CHANNEL_CAPS.auction === 3, '通道上限 A3/B3/C2');
+  ok(CHANNEL_CAPS.intraday === 3 && CHANNEL_CAPS.tail === 3 && CHANNEL_CAPS.auction === 3, '通道上限 A3/B3/C3');
 
   ok(pausedChannels('intraday,tail').has('intraday') && pausedChannels('').size === 0 && pausedChannels(undefined).size === 0, '暂停开关解析 SP_PAUSED_CHANNELS');
   ok(channelCaps({}).intraday === 3 && channelCaps({ SP_CAP_INTRADAY: '2' }).intraday === 2 && channelCaps({ SP_CAP_TAIL: '0' }).tail === 0 && channelCaps({ SP_CAP_AUCTION: 'x' }).auction === 3, '通道上限可配置 SP_CAP_*（非法值回退默认）');

@@ -60,19 +60,21 @@ function renderSignals(signals, dataDate) {
     if (a.pending && b.pending) return a.id - b.id;
     return (b.score || 0) - (a.score || 0) || a.id - b.id;
   });
+  let rank = 0;
   const rows = ordered.map((s) => {
     // 出场状态：已结算 / 盘中已触发出场条件（止盈待收盘确认）/ 昨日信号待结算 / 今日信号持有中
     const status = s.settled ? `已结算 ${s.exit_reason} ${fmtPct(s.ret_pct)}`
       : s.exitTrigger ? `已触发${s.exitTrigger.exit_reason}${s.exitTrigger.final ? '，结算中' : '（待收盘确认）'}`
       : s.pending ? '待结算（T+1 进行中）' : '持有中（T+1 结算）';
     const when = s.signal_date && dataDate && s.signal_date !== dataDate ? `${s.signal_date.slice(5)} ${s.signal_time}` : s.signal_time;
+    const rankTxt = s.pending ? '' : ` <span class="small">#${++rank}</span>`; // 今日信号按期望分名次
     return `<tr class="sig-row">
-      <td class="l">${s.code}</td><td class="l">${s.name}${s.demo ? ' <span class="badge replay">回放</span>' : ''}</td>
+      <td class="l">${s.code}</td><td class="l">${s.name}${s.demo ? ' <span class="badge replay">回放</span>' : ''}<div class="small">${s.reason || ''}</div></td>
       <td class="l">${s.board}</td><td class="l">${CH[s.channel] || s.channel}</td>
       <td>${when}</td><td>${s.signal_price}</td>
       <td data-price="${s.code}">${s.nowPrice ?? '—'}</td>
       <td data-float="${s.code}" class="${pctClass(s.floatPct)}">${fmtPct(s.floatPct)}</td>
-      <td>${s.score}</td><td class="l">${status}</td>
+      <td>${s.score}${rankTxt}</td><td class="l">${status}</td>
       <td class="l small">止损 ${s.stopPrice ?? '—'} / 止盈 ${s.takePrice ?? '—'} / 高开≥2%竞价卖</td></tr>`;
   }).join('');
   box.innerHTML = `<div class="tbl-wrap"><table><thead><tr>
