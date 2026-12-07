@@ -26,7 +26,7 @@
     <div id="preAuction"></div>
   </section>
   <section class="panel">
-    <div class="panel-h"><h2>今日信号</h2><span class="sub">已锁定 = 已按信号价买入，不可撤回，最早 T+1 按出场规则卖出；昨日未结算信号持续显示至结算完成，盘中触发出场条件即时标注</span></div>
+    <div class="panel-h"><h2>今日信号</h2><span class="sub">已锁定 = 已按信号价买入，不可撤回，最早 T+1 按出场规则卖出；只锁沪深主板，每日限量（竞价3/盘中3/尾盘2）按期望分排序；昨日未结算信号持续显示至结算完成</span></div>
     <div id="signals">
       <div class="tbl-wrap"><table><thead><tr>
         <th class="l">代码</th><th class="l">名称</th><th class="l">板块</th><th class="l">通道</th>
@@ -53,6 +53,6 @@
 </main>
 <footer>信号账本 append-only：信号一经发布永不删除/修改，结算结果只追加。回放模式下信号为最近交易日数据复现的演示信号（标注「回放」），不计入正式战绩。本页仅为信号记录与复盘工具，不构成投资建议。</footer>
 <!--BOOT-->
-<script src="/app.js?v=9"></script>
+<script src="/app.js?v=10"></script>
 </body>
 </html>

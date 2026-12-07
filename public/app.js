@@ -53,7 +53,14 @@ function renderPreAuction(st) {
 function renderSignals(signals, dataDate) {
   const box = $('signals');
   if (!signals.length) { box.innerHTML = '<div class="empty">暂无已锁定信号。平台宁可空仓，不凑数发信号。</div>'; return; }
-  const rows = signals.map((s) => {
+  // 排序：昨日待结算在前（先处理出场），今日信号按期望分从高到低
+  const ordered = [...signals].sort((a, b) => {
+    const pa = a.pending ? 0 : 1, pb = b.pending ? 0 : 1;
+    if (pa !== pb) return pa - pb;
+    if (a.pending && b.pending) return a.id - b.id;
+    return (b.score || 0) - (a.score || 0) || a.id - b.id;
+  });
+  const rows = ordered.map((s) => {
     // 出场状态：已结算 / 盘中已触发出场条件（止盈待收盘确认）/ 昨日信号待结算 / 今日信号持有中
     const status = s.settled ? `已结算 ${s.exit_reason} ${fmtPct(s.ret_pct)}`
       : s.exitTrigger ? `已触发${s.exitTrigger.exit_reason}${s.exitTrigger.final ? '，结算中' : '（待收盘确认）'}`
@@ -66,11 +73,11 @@ function renderSignals(signals, dataDate) {
       <td data-price="${s.code}">${s.nowPrice ?? '—'}</td>
       <td data-float="${s.code}" class="${pctClass(s.floatPct)}">${fmtPct(s.floatPct)}</td>
       <td>${s.score}</td><td class="l">${status}</td>
-      <td class="l small">高开≥2%卖 / +6%止盈 / −3%止损 / 次日收盘卖</td></tr>`;
+      <td class="l small">止损 ${s.stopPrice ?? '—'} / 止盈 ${s.takePrice ?? '—'} / 高开≥2%竞价卖</td></tr>`;
   }).join('');
   box.innerHTML = `<div class="tbl-wrap"><table><thead><tr>
     <th class="l">代码</th><th class="l">名称</th><th class="l">板块</th><th class="l">通道</th>
-    <th>信号时间</th><th>信号价</th><th>现价</th><th>浮动%</th><th>分数</th><th class="l">状态</th><th class="l">出场规则</th>
+    <th>信号时间</th><th>信号价</th><th>现价</th><th>浮动%</th><th>期望分</th><th class="l">状态</th><th class="l">出场价位</th>
     </tr></thead><tbody>${rows}</tbody></table></div>`;
   priceCell.clear();
   const sigMap = new Map(signals.map((s) => [s.code, s]));
@@ -116,9 +123,9 @@ function renderBScan(st) {
   const b = st.bScan;
   // 回放模式不跑实盘 B 评估（bScan 为空）→ 不显示，避免拿回放口径冒充实盘评估
   if (!b || st.mode !== 'live') { el.textContent = ''; return; }
-  if (b.gate || !b.windowOpen) { el.textContent = `盘中评估 ${b.time}：${b.note}`; return; }
+  if (b.gate || !b.windowOpen || b.paused || (b.cap != null && b.emittedToday >= b.cap)) { el.textContent = `盘中评估 ${b.time}：${b.note}`; return; }
   const top = b.volAccelTop && b.volAccelTop[0] ? `（最高 ${b.volAccelTop[0].code}）` : '';
-  el.textContent = `盘中评估 ${b.time}：预筛入围 ${b.preCount} 只 · 分钟拉取成功 ${b.minuteOk}/失败 ${b.minuteFail + b.statsNull} · 量能最高 ${b.volAccelMax ?? '—'} 倍${top}（门槛 1.8）· 本轮发出 ${b.emitted} 只`;
+  el.textContent = `盘中评估 ${b.time}：预筛入围 ${b.preCount} 只 · 分钟拉取成功 ${b.minuteOk}/失败 ${b.minuteFail + b.statsNull} · 量能最高 ${b.volAccelMax ?? '—'} 倍${top}（门槛 1.8）· 本轮发出 ${b.emitted} 只 · 今日盘中累计 ${(b.emittedToday || 0) + b.emitted}/${b.cap ?? '—'}`;
 }
 
 function renderLadder(ladder) {

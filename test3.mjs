@@ -7,7 +7,8 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { Ledger } from './lib/ledger.js';
-import { Engine, boardStatusAt, prevBoardStatus } from './lib/engine.js';
+import { Engine, boardStatusAt, prevBoardStatus, hardFilter, channelRemain, pausedChannels, bExpectationScore, selectByExpectation, CHANNEL_CAPS } from './lib/engine.js';
+import { isMainBoard } from './lib/board.js';
 import { parseSinaDailyRows, parseSinaMinuteRows, minuteStats, tradingOffsetOf } from './lib/quotes.js';
 import { evaluateExitTrigger, exitRetPct } from './lib/settle.js';
 
@@ -319,6 +320,44 @@ console.log('[exit-trigger] 盘中出场触发与昨日信号可见性');
   ok(ledX.listExitTriggers().length === 2, '触发事件落账 2 条');
   await engX.checkExitTriggers();
   ok(ledX.listExitTriggers().length === 2, '重复检查不重复记触发事件');
+}
+
+console.log('[board-cap] 主板资格 / 通道上限 / 期望分排序 / 暂停开关');
+{
+  ok(isMainBoard('600519') && isMainBoard('000001') && isMainBoard('002290') && isMainBoard('603200'), '主板 60/00 判定为真');
+  ok(!isMainBoard('688802') && !isMainBoard('300984') && !isMainBoard('920819') && !isMainBoard('301001'), '科创/创业/北交所判定为假');
+  const qBase = { price: 10, volume: 10000, prevClose: 10, name: '测试票', floatCapYi: 100 };
+  ok(hardFilter({ ...qBase, code: '688802' }) === '非沪深主板', '硬过滤拒绝科创板');
+  ok(hardFilter({ ...qBase, code: '300984' }) === '非沪深主板', '硬过滤拒绝创业板');
+  ok(hardFilter({ ...qBase, code: '600763' }) === null, '硬过滤放行主板');
+
+  const dirC = fs.mkdtempSync(path.join(os.tmpdir(), 'spv2-test3c-'));
+  const ledC = new Ledger(dirC);
+  const engC = new Engine(ledC, () => {});
+  ok(engC._emitSignal({ signal_date: today, signal_time: '11:00', code: '688765', name: '科创票', board: '科创板', channel: 'intraday', signal_price: 33, score: 90, reason: 't', demo: 0 }) === null, '_emitSignal 兜底拒绝非主板锁定');
+  ok(ledC.listSignals({ date: today }).length === 0, '非主板信号未落账本');
+
+  ok(bExpectationScore(2.5, 1.8) === 74 && bExpectationScore(8, 3.8) === 96, 'B 期望分公式：55+量能(≤25)+涨幅(≤20)');
+  const sel = selectByExpectation([
+    { q: { code: '600001', amountWan: 5000 }, score: 80 },
+    { q: { code: '600002', amountWan: 9000 }, score: 90 },
+    { q: { code: '600003', amountWan: 7000 }, score: 90 },
+    { q: { code: '600004', amountWan: 1000 }, score: 70 },
+  ], 2);
+  ok(sel.length === 2 && sel[0].q.code === '600002' && sel[1].q.code === '600003', '期望分排序取前 N（同分按成交额）');
+
+  ledC.addSignal({ signal_date: today, signal_time: '11:04', code: '600763', name: '甲', board: '主板', channel: 'intraday', signal_price: 34, score: 86, reason: 't', demo: 0 });
+  ledC.addSignal({ signal_date: today, signal_time: '11:06', code: '002980', name: '乙', board: '主板', channel: 'intraday', signal_price: 72, score: 86, reason: 't', demo: 0 });
+  const rem = channelRemain(ledC, today, 'intraday', CHANNEL_CAPS.intraday);
+  ok(rem.already === 2 && rem.remain === 1, 'B 通道日上限按累计扣减（3-2=1）');
+  ok(CHANNEL_CAPS.intraday === 3 && CHANNEL_CAPS.tail === 2 && CHANNEL_CAPS.auction === 3, '通道上限 A3/B3/C2');
+
+  ok(pausedChannels('intraday,tail').has('intraday') && pausedChannels('').size === 0 && pausedChannels(undefined).size === 0, '暂停开关解析 SP_PAUSED_CHANNELS');
+
+  const outCap = engC._finishBScan({ time: '13:05', gate: false, windowOpen: true, paused: false, cap: 3, emittedToday: 3, qualified: 0, preCount: 30, minuteOk: 30, minuteFail: 0, statsNull: 0, emitted: 0, volAccelTop: [{ code: '600001', name: 'x', pct: 3, volAccel: 2.5, vwapOk: true }], note: '' });
+  ok(outCap.note.includes('已达上限3只'), 'bScan 结论区分「已达上限」与量能未达');
+  const outPause = engC._finishBScan({ time: '13:05', gate: false, windowOpen: true, paused: true, cap: 3, emittedToday: 0, qualified: 0, preCount: 0, minuteOk: 0, minuteFail: 0, statsNull: 0, emitted: 0, volAccelTop: [], note: '' });
+  ok(outPause.note.includes('已暂停'), 'bScan 结论区分「通道暂停」');
 }
 
 console.log(fails ? `\n${fails} FAILURES` : '\nALL TEST3 PASSED');
