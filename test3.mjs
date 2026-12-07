@@ -8,6 +8,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { Ledger } from './lib/ledger.js';
 import { Engine, boardStatusAt, prevBoardStatus } from './lib/engine.js';
+import { parseSinaDailyRows, parseSinaMinuteRows, minuteStats, tradingOffsetOf } from './lib/quotes.js';
 
 let fails = 0;
 const ok = (cond, msg) => { console.log((cond ? '  ok ' : '  FAIL ') + msg); if (!cond) fails++; };
@@ -210,6 +211,71 @@ console.log('[signal_time] 展示层口径（实盘=created_at 实际时刻 / de
   ok(!!demo && demo.signal_time === '09:25', 'demo 信号 state 输出保持模拟时刻 09:25');
   const raw = ledgerT.listSignals({ date: today }).find((s) => s.code === '600031');
   ok(!!raw && raw.signal_time === '09:25', '账本原值未被改动（append-only，只改展示层）');
+}
+
+console.log('[b-scan] B 通道评估摘要透出（2026-12-07 可观测性）');
+{
+  const dirB = fs.mkdtempSync(path.join(os.tmpdir(), 'spv2-test3b-'));
+  const engB = new Engine(new Ledger(dirB), () => {});
+  ok('bScan' in engB.state() && engB.state().bScan === null, 'state() 含 bScan 字段（未评估时为 null）');
+  const out = engB._finishBScan({
+    at: new Date().toISOString(), time: '10:52', gate: false, windowOpen: true, poolCount: 3000,
+    preCount: 30, evaluated: 30, alreadyEmitted: 0, minuteOk: 28, minuteFail: 2, statsNull: 0,
+    belowVolAccel: 28, belowVwap: 0, emitted: 0,
+    volAccelTop: [
+      { code: '600001', name: '测试量甲', pct: 3.1, volAccel: 0.92, vwapOk: true },
+      { code: '600002', name: '测试量乙', pct: 2.8, volAccel: 0.35, vwapOk: true },
+    ],
+    note: '',
+  });
+  ok(out.volAccelMax === 0.92 && out.volAccelTop[0].code === '600001', 'volAccelMax 取入围最高值且 top 按量能降序');
+  ok(out.note.includes('未达1.8'), '无信号结论写明量能未达 1.8（可审计）');
+  ok(engB.state().bScan === out, 'state() 透出最近一轮 bScan 摘要');
+  const gateOut = engB._finishBScan({
+    at: new Date().toISOString(), time: '09:31', gate: true, windowOpen: true, poolCount: 3000,
+    preCount: 0, evaluated: 0, alreadyEmitted: 0, minuteOk: 0, minuteFail: 0, statsNull: 0,
+    belowVolAccel: 0, belowVwap: 0, emitted: 0, volAccelTop: [], note: '',
+  });
+  ok(gateOut.note.includes('冰点闸门关闭'), '冰点时结论写明闸门关闭（与量能未达可区分）');
+  const bSeg = src.slice(src.indexOf('async scanLive()'), src.indexOf('async scanAuction'));
+  ok(bSeg.includes('this._finishBScan(bInfo)') && src.includes('[b-scan]'), 'B 评估每轮收尾打 [b-scan] 日志');
+  ok(bSeg.includes('stats.volAccel < 1.8') && bSeg.includes('minuteFail'), 'B 阈值 1.8 不变且分钟拉取失败计数留痕');
+}
+
+console.log('[quotes] 新浪兜底解析与量能窗口（2026-12-07 腾讯 WAF 拦截修复）');
+{
+  const daily = parseSinaDailyRows([
+    { day: '2026-12-04', open: '10.00', high: '11.00', low: '9.90', close: '11.00', volume: '1234500' },
+    { day: '2026-12-03', open: '10.00', high: '10.10', low: '9.90', close: '0', volume: '100' },
+  ]);
+  ok(daily.length === 1 && daily[0].date === '2026-12-04' && daily[0].close === 11 && daily[0].volume === 12345,
+    '新浪日K解析：股转手、无效收盘剔除');
+  ok(parseSinaDailyRows(null).length === 0, '新浪日K null 响应解析为空（走失败路径）');
+
+  const mins = parseSinaMinuteRows([
+    { day: '2026-12-04 14:55:00', open: '9.9', high: '10', low: '9.9', close: '10', volume: '1000' },
+    { day: '2026-12-07 09:35:00', open: '10', high: '10.2', low: '10', close: '10.1', volume: '3000' },
+    { day: '2026-12-07 09:40:00', open: '10.1', high: '10.3', low: '10.1', close: '10.2', volume: '5000' },
+  ]);
+  ok(mins.date === '20261207' && mins.points.length === 2 && mins.points[0].time === '0935' && mins.points[1].cumVol === 8000,
+    '新浪5分钟解析：只取最新日、累计量递增、日期 YYYYMMDD');
+
+  ok(tradingOffsetOf('0930') === 0 && tradingOffsetOf('1130') === 120 && tradingOffsetOf('1300') === 120 && tradingOffsetOf('1500') === 240,
+    '交易分钟偏移：午休不计入窗口');
+
+  // 1 分钟点：前 15 分钟每分钟 100、最近 15 分钟每分钟 200 → volAccel 应为 2.0（与原 15 点口径一致）
+  const pts1 = [];
+  let cum = 0;
+  for (let i = 0; i < 31; i++) { cum += i < 16 ? 100 : 200; pts1.push({ time: `09${String(30 + i).padStart(2, '0')}`, price: 10, cumVol: cum }); }
+  const s1 = minuteStats(pts1);
+  ok(s1 && Math.abs(s1.volAccel - 2) < 1e-9, 'minuteStats 1分钟点：最近15分钟/前15分钟 = 2.0');
+
+  // 5 分钟点：前 3 根每根 500、最近 3 根每根 1000 → 同样应为 2.0
+  const pts5 = [];
+  cum = 0;
+  ['0935', '0940', '0945', '0950', '0955', '1000', '1005'].forEach((t, i) => { cum += i < 4 ? 500 : 1000; pts5.push({ time: t, price: 10, cumVol: cum }); });
+  const s5 = minuteStats(pts5);
+  ok(s5 && Math.abs(s5.volAccel - 2) < 1e-9, 'minuteStats 5分钟点：最近3根/前3根 = 2.0（同口径）');
 }
 
 console.log(fails ? `\n${fails} FAILURES` : '\nALL TEST3 PASSED');

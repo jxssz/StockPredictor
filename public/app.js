@@ -106,6 +106,17 @@ function renderCandidates(list) {
   });
 }
 
+function renderBScan(st) {
+  const el = $('bScan');
+  if (!el) return;
+  const b = st.bScan;
+  // 回放模式不跑实盘 B 评估（bScan 为空）→ 不显示，避免拿回放口径冒充实盘评估
+  if (!b || st.mode !== 'live') { el.textContent = ''; return; }
+  if (b.gate || !b.windowOpen) { el.textContent = `盘中评估 ${b.time}：${b.note}`; return; }
+  const top = b.volAccelTop && b.volAccelTop[0] ? `（最高 ${b.volAccelTop[0].code}）` : '';
+  el.textContent = `盘中评估 ${b.time}：预筛入围 ${b.preCount} 只 · 分钟拉取成功 ${b.minuteOk}/失败 ${b.minuteFail + b.statsNull} · 量能最高 ${b.volAccelMax ?? '—'} 倍${top}（门槛 1.8）· 本轮发出 ${b.emitted} 只`;
+}
+
 function renderLadder(ladder) {
   const box = $('ladder');
   if (!ladder.length) { box.innerHTML = '<div class="empty">暂无涨停梯队数据。</div>'; return; }
@@ -125,7 +136,7 @@ function renderState(st) {
   else badge.hidden = true;
   updateDelay(st.delaySec, st.mode, st.lastQuoteAt);
   renderPreAuction(st);
-  renderSignals(st.signals || []); renderCandidates(st.candidates || []); renderLadder(st.ladder || []);
+  renderSignals(st.signals || []); renderCandidates(st.candidates || []); renderBScan(st); renderLadder(st.ladder || []);
 }
 
 function updateDelay(delaySec, mode, lastQuoteAt) {

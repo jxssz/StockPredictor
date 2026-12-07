@@ -64,8 +64,8 @@ node test.mjs             # 自检（单元 + 真实启动集成断言）
 |---|---|---|
 | 全市场快照（现价/涨幅/高低/量/额/换手/流通市值） | 新浪 Market_Center `hs_a` 分页 | 5581 只 **6.4 秒**完成 |
 | 订阅票批量行情 | 新浪 `hq.sinajs.cn/list=`（GBK，需 Referer） | ~1.5 秒/批 |
-| 日K（候选形态/连板数/结算） | 腾讯 `web.ifzq.gtimg.cn` fqkline（单次上限 640 根，qfq） | ~2.4 秒/只，结果缓存进 SQLite |
-| 分时（量能加速/VWAP） | 腾讯 `web.ifzq.gtimg.cn` minute | 正常 |
+| 日K（候选形态/连板数/结算） | 腾讯 fqkline（qfq，≤640 根）优先，新浪 getKLineData（scale=240）兜底 | 腾讯对悉尼 IP 返回 WAF 501（2026-12-07 实测），501 后熔断 30 分钟走新浪；结果缓存进 SQLite |
+| 分时（量能加速/VWAP） | 腾讯 minute 优先，新浪 5 分钟线兜底 | 量能窗口按交易分钟偏移计算，1 分钟/5 分钟点同口径；B 通道每轮评估摘要见首页「盘中评估」 |
 | ~~腾讯批量行情 qt.gtimg.cn~~ | **已弃用**：连续全市场拉取后被限速，单请求恒定 ~21 秒（tarpit），直连与走代理都一样 | — |
 
 出网方式：Node `fetch` 直连优先，失败自动回退子进程 `curl`（curl 会读环境变量 `HTTPS_PROXY` 走代理）。

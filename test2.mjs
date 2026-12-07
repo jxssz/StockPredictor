@@ -95,7 +95,14 @@ try {
   ok('日期校验：格式错误/未来日期/非交易日均返回 400');
 
   // ── GET 只读：调用回放接口前后账本信号数不变 ──
-  const sigBefore = (await (await fetch(base + '/api/signals')).json()).items.length;
+  // 口径（2026-12-07 修正）：交易时段内引擎会并发发出当日正式信号，信号总数不是稳定的
+  // 只读判据（实测回放调用期间 B 通道新发 2 只，总数 2→4，误报回放改账本）。
+  // 回放接口只许读历史日数据，故判据改为：历史日（latest）信号数与演示信号数不变——
+  // 实盘引擎只写当日 demo=0 信号，写不了这两类；回放若偷写账本仍会被抓住。
+  const sigCountFor = async (d) => (await (await fetch(base + `/api/signals?date=${d}`)).json()).items.length;
+  const demoCount = async () => (await (await fetch(base + '/api/signals')).json()).items.filter((s) => s.demo).length;
+  const sigBefore = await sigCountFor(latest);
+  const demoBefore = await demoCount();
 
   // ── /api/replay 结构（引擎 init 中途 dataDate/信号先就绪、候选最后才建完，轮询等真就绪） ──
   let day = null;
@@ -125,9 +132,10 @@ try {
   assert.equal((await fetch(base + `/api/replay/minutes?date=${latest}&codes=ABC`)).status, 400);
   ok(`/api/replay/minutes 返回 ${mj.items.length} 只（degraded=${mj.degraded}，已按口径标注）且非法代码返回 400`);
 
-  const sigAfter = (await (await fetch(base + '/api/signals')).json()).items.length;
-  assert.equal(sigBefore, sigAfter, '回放接口不得改变账本');
-  ok(`GET 只读：回放接口调用前后信号数不变（${sigBefore}）`);
+  const sigAfter = await sigCountFor(latest);
+  assert.equal(sigBefore, sigAfter, '回放接口不得改变账本（历史日信号数）');
+  assert.equal(demoBefore, await demoCount(), '回放接口不得新增演示信号');
+  ok(`GET 只读：回放接口调用前后历史日信号数不变（${sigBefore}），演示信号数不变（${demoBefore}）`);
 
   // ── 已取消的详情接口必须不存在 ──
   assert.equal((await fetch(base + '/api/stock/600519')).status, 404);

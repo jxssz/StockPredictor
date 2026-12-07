@@ -115,16 +115,24 @@ try {
 
   // 等引擎完成首次回放扫描（信号落账）
   let before = 0;
+  let beforeIds = new Set();
+  let demoBefore = 0;
   for (let i = 0; i < 100 && before === 0; i++) {
-    before = (await (await fetch(base + '/api/signals')).json()).items.length;
+    const items = (await (await fetch(base + '/api/signals')).json()).items;
+    before = items.length;
+    beforeIds = new Set(items.map((s) => s.id));
+    demoBefore = items.filter((s) => s.demo).length;
     if (!before) await new Promise((r) => setTimeout(r, 3000));
   }
   await fetch(base + '/api/state'); await fetch(base + '/api/review'); await fetch(base + '/api/signals');
   const del = await fetch(base + '/api/signals', { method: 'DELETE' });
   assert.equal(del.status, 405);
-  const after = (await (await fetch(base + '/api/signals')).json()).items.length;
-  assert.equal(before, after);
-  passed++; console.log(`  ok GET 不改状态 & DELETE 返回 405（信号数 ${before} 不变）`);
+  // 交易时段内引擎可能并发发出当日正式信号，总数不是稳定的只读判据（见 test2 同口径修正）：
+  // GET/DELETE 不得删改已有信号、不得新增演示信号；并发新增的只能是当日 demo=0 正式信号。
+  const afterItems = (await (await fetch(base + '/api/signals')).json()).items;
+  assert.ok([...beforeIds].every((id) => afterItems.some((s) => s.id === id)), '已有信号不得被 GET/DELETE 删除');
+  assert.equal(afterItems.filter((s) => s.demo).length, demoBefore, 'GET 不得新增演示信号');
+  passed++; console.log(`  ok GET 不改状态 & DELETE 返回 405（原有 ${before} 条信号全保留，演示信号数不变）`);
 
   assert.ok(before > 0, '账本应有回放演示信号');
   passed++; console.log(`  ok /api/signals 返回账本数据 ${before} 条`);
