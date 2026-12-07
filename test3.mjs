@@ -7,10 +7,10 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { Ledger } from './lib/ledger.js';
-import { Engine, boardStatusAt, prevBoardStatus, hardFilter, channelRemain, pausedChannels, bExpectationScore, selectByExpectation, CHANNEL_CAPS, channelCaps, recomputeDisplayScore, scoreFormulaOf } from './lib/engine.js';
+import { Engine, boardStatusAt, prevBoardStatus, hardFilter, channelRemain, pausedChannels, bExpectationScore, selectByExpectation, CHANNEL_CAPS, channelCaps, recomputeDisplayScore, scoreFormulaOf, ladderStale } from './lib/engine.js';
 import { isMainBoard } from './lib/board.js';
 import { parseSinaDailyRows, parseSinaMinuteRows, minuteStats, tradingOffsetOf } from './lib/quotes.js';
-import { evaluateExitTrigger, exitRetPct } from './lib/settle.js';
+import { evaluateExitTrigger, exitRetPct, intradayBreach } from './lib/settle.js';
 
 let fails = 0;
 const ok = (cond, msg) => { console.log((cond ? '  ok ' : '  FAIL ') + msg); if (!cond) fails++; };
@@ -384,6 +384,67 @@ console.log('[board-cap] 主板资格 / 通道上限 / 期望分排序 / 暂停�
   ok(outCap.note.includes('已达上限3只'), 'bScan 结论区分「已达上限」与量能未达');
   const outPause = engC._finishBScan({ time: '13:05', gate: false, windowOpen: true, paused: true, cap: 3, emittedToday: 0, qualified: 0, preCount: 0, minuteOk: 0, minuteFail: 0, statsNull: 0, emitted: 0, volAccelTop: [], note: '' });
   ok(outPause.note.includes('已暂停'), 'bScan 结论区分「通道暂停」');
+}
+
+// ── 2026-12-07 收盘核查四项修复断言 ──
+console.log('[unit] intradayBreach 当日触线（展示提示，不改结算口径）');
+ok(intradayBreach(10, { open: 10, high: 10.7, low: 9.65 }) === 'stop', '双触按止损优先');
+ok(intradayBreach(10, { open: 10, high: 10.65, low: 9.9 }) === 'take', '只触 +6% 为 take');
+ok(intradayBreach(10, { open: 10, high: 10.3, low: 9.85 }) === null, '未触线为 null');
+ok(intradayBreach(10, null) === null && intradayBreach(10, { high: 0, low: 0 }) === null, '无行情不触线');
+
+console.log('[unit] ladderStale 梯队判旧（日历口径）');
+const NOWMS = Date.parse('2026-12-08T10:00:00');
+ok(ladderStale('2026-12-04', '2026-12-07', '2026-12-08', 0, NOWMS) === true, '周二缺周一K → 过旧补拉');
+ok(ladderStale('2026-12-04', '2026-12-04', '2026-12-07', 0, NOWMS) === false, '周一历史到周五 → 完整不拉');
+ok(ladderStale('2026-12-07', '2026-12-07', '2026-12-08', 0, NOWMS) === false, '历史覆盖前一交易日 → 不拉');
+ok(ladderStale('2026-12-04', '2026-12-07', '2026-12-08', NOWMS - 60_000, NOWMS) === false, '10 分钟成功节流内不重拉');
+ok(ladderStale('2026-12-04', null, '2026-12-08', 0, NOWMS) === true, '无日历退回自然日差>=4');
+ok(ladderStale(null, '2026-12-07', '2026-12-08', 0, NOWMS) === true, '无缓存必拉');
+
+console.log('[unit] state.breach 透出 + scanReplay 实盘日防 demo 污染');
+{
+  const dirB = fs.mkdtempSync(path.join(os.tmpdir(), 'spv2-test3breach-'));
+  const ledB = new Ledger(dirB);
+  const engB = new Engine(ledB, () => {});
+  engB.dataDate = '2026-12-07'; engB.mode = 'live';
+  ledB.addSignal({ signal_date: '2026-12-07', signal_time: '11:04', code: '600010', name: '触线股', board: '主板', channel: 'intraday', signal_price: 33.03, score: 50, reason: 't', demo: 0 });
+  engB.quotes.set('600010', { code: '600010', price: 30.85, open: 30.01, high: 33.11, low: 29.77 });
+  const stB = engB.state();
+  const sigB = stB.signals.find((s) => s.code === '600010');
+  ok(sigB && sigB.breach === 'stop' && sigB.stopPrice === 32.04, '当日跌破 -3% 线 state.breach=stop');
+  ok('cScan' in stB, 'state 透出 cScan 字段');
+  // 锁前低点不误报：全天 low 在止损线下，但现价与锁后极值都在止损线上 → 不触线
+  ledB.addSignal({ signal_date: '2026-12-07', signal_time: '11:04', code: '600012', name: '锁前低点股', board: '主板', channel: 'intraday', signal_price: 10, score: 50, reason: 't', demo: 0 });
+  engB.quotes.set('600012', { code: '600012', price: 10.2, open: 9.6, high: 10.3, low: 9.5 });
+  engB._observeSignalPrices();
+  const sigC = engB.state().signals.find((s) => s.code === '600012');
+  ok(sigC && sigC.breach === null, '锁前全天低点不误报触线');
+  // 锁后真跌破：现价跌到止损线下并被极值跟踪 → 触线（其后收回也保持触线标记）
+  engB.quotes.set('600012', { code: '600012', price: 9.65, open: 9.6, high: 10.3, low: 9.5 });
+  engB._observeSignalPrices();
+  engB.quotes.set('600012', { code: '600012', price: 10.1, open: 9.6, high: 10.3, low: 9.5 });
+  const sigD = engB.state().signals.find((s) => s.code === '600012');
+  ok(sigD && sigD.breach === 'stop', '锁后跌破止损线触线（收回后仍标记）');
+
+  // scanReplay 守卫：构造本可发 B/C demo 的回放池，但当日已有实盘信号 → 不得追加 demo
+  const datesR = weekdaysIncl(30, '2026-12-07');
+  const rowsR = datesR.map((d, i) => (i === datesR.length - 1
+    ? bar(d, 10.2, 10.4, 10.45, 10.1, 20000)
+    : bar(d, 10, 10, 10.1, 9.9, 10000)));
+  const pctR = (rowsR[29].close / rowsR[28].close - 1) * 100;
+  const vol5R = rowsR.slice(23, 28).reduce((a, x) => a + x.volume, 0) / 5;
+  ok(pctR >= 2.5 && pctR <= 8 && rowsR[29].close >= rowsR[29].high * 0.99 && rowsR[29].volume >= vol5R * 1.8,
+    '守卫测试构造有效（回放 B 条件成立）');
+  // 600010 另缓存次日K：守卫路径的 runSettlements 有 T+1 数据可结算，不触发联网拉取（test3 离线口径）
+  ledB.cacheKlines('600010', [...rowsR, bar('2026-12-08', 10.4, 10.5, 10.6, 10.3, 15000)]);
+  ledB.cacheKlines('600011', [bar('2026-12-07', 10, 10.2, 10.3, 9.9, 10000), bar('2026-12-08', 10.2, 10.3, 10.4, 10.1, 10000)]);
+  ledB.cacheKlines('600012', [bar('2026-12-07', 9.6, 10.1, 10.3, 9.5, 10000), bar('2026-12-08', 10.1, 10.2, 10.3, 10.0, 10000)]);
+  ledB.addSignal({ signal_date: '2026-12-07', signal_time: '11:00', code: '600011', name: '实盘股', board: '主板', channel: 'intraday', signal_price: 10.2, score: 50, reason: 't', demo: 0 });
+  engB.quotes.set('600010', { code: '600010', name: '触线股', price: 10.4, prevClose: 10, pct: 4, high: 10.45, low: 10.1, open: 10.2, volume: 20000, amountWan: 2000, floatCapYi: 80, turnoverPct: 2 });
+  await engB.scanReplay();
+  const demos = ledB.listSignals({ date: '2026-12-07' }).filter((s) => s.demo);
+  ok(demos.length === 0, '实盘日 scanReplay 不追加 demo 信号');
 }
 
 console.log(fails ? `\n${fails} FAILURES` : '\nALL TEST3 PASSED');

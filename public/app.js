@@ -53,22 +53,28 @@ function renderPreAuction(st) {
 function renderSignals(signals, dataDate) {
   const box = $('signals');
   if (!signals.length) { box.innerHTML = '<div class="empty">暂无已锁定信号。平台宁可空仓，不凑数发信号。</div>'; return; }
-  // 排序：昨日待结算在前（先处理出场），今日信号按期望分从高到低
+  // 排序：昨日待结算在前（先处理出场）→ 今日未结算按期望分从高到低（买入决策序）→ 已结算沉底（只看结果）
+  const grp = (s) => (s.pending ? 0 : (s.settled ? 2 : 1));
   const ordered = [...signals].sort((a, b) => {
-    const pa = a.pending ? 0 : 1, pb = b.pending ? 0 : 1;
-    if (pa !== pb) return pa - pb;
-    if (a.pending && b.pending) return a.id - b.id;
-    return (b.scoreCurrent ?? b.score ?? 0) - (a.scoreCurrent ?? a.score ?? 0) || a.id - b.id;
+    const ga = grp(a), gb = grp(b);
+    if (ga !== gb) return ga - gb;
+    if (ga === 1) return (b.scoreCurrent ?? b.score ?? 0) - (a.scoreCurrent ?? a.score ?? 0) || a.id - b.id;
+    return a.id - b.id;
   });
   let rank = 0;
   const rows = ordered.map((s) => {
-    // 出场状态：已结算 / 盘中已触发出场条件（止盈待收盘确认）/ 昨日信号待结算 / 今日信号持有中
+    // 出场状态：已结算 / 盘中已触发出场条件（止盈待收盘确认）/ 当日已触 -3%/+6% 线 /
+    // 昨日信号待结算 / 今日信号持有中。触线只提示不卖出：当日买入受 T+1 约束，明日按出场规则处理。
+    const breachTxt = s.breach === 'stop' ? '已触-3%止损线 · 明日T+1处理'
+      : s.breach === 'take' ? '已触+6%止盈线 · 明日T+1处理' : '';
     const status = s.settled ? `已结算 ${s.exit_reason} ${fmtPct(s.ret_pct)}`
       : s.exitTrigger ? `已触发${s.exitTrigger.exit_reason}${s.exitTrigger.final ? '，结算中' : '（待收盘确认）'}`
+      : breachTxt ? `<b class="breach-txt">${breachTxt}</b>`
       : s.pending ? '待结算（T+1 进行中）' : '持有中（T+1 结算）';
     const when = s.signal_date && dataDate && s.signal_date !== dataDate ? `${s.signal_date.slice(5)} ${s.signal_time}` : s.signal_time;
-    const rankTxt = s.pending ? '' : ` <span class="small">#${++rank}</span>`; // 今日信号按期望分名次
-    return `<tr class="sig-row">
+    const rankTxt = grp(s) === 1 ? ` <span class="small">#${++rank}</span>` : ''; // 名次只给今日可决策信号
+    const rowCls = !s.settled && s.breach ? ` sig-row breach-${s.breach}` : ' sig-row';
+    return `<tr class="${rowCls}">
       <td class="l">${s.code}</td><td class="l">${s.name}${s.demo ? ' <span class="badge replay">回放</span>' : ''}<div class="small">${s.reason || ''}</div></td>
       <td class="l">${s.board}</td><td class="l">${CH[s.channel] || s.channel}</td>
       <td>${when}</td><td>${s.signal_price}</td>
@@ -128,11 +134,20 @@ function renderBScan(st) {
   const el = $('bScan');
   if (!el) return;
   const b = st.bScan;
-  // 回放模式不跑实盘 B 评估（bScan 为空）→ 不显示，避免拿回放口径冒充实盘评估
+  // 回放模式不跑实盘 B/C 评估 → 不显示，避免拿回放口径冒充实盘评估
   if (!b || st.mode !== 'live') { el.textContent = ''; return; }
-  if (b.gate || !b.windowOpen || b.paused || (b.cap != null && b.emittedToday >= b.cap)) { el.textContent = `盘中评估 ${b.time}：${b.note}`; return; }
-  const top = b.volAccelTop && b.volAccelTop[0] ? `（最高 ${b.volAccelTop[0].code}）` : '';
-  el.textContent = `盘中评估 ${b.time}：预筛入围 ${b.preCount} 只 · 分钟拉取成功 ${b.minuteOk}/失败 ${b.minuteFail + b.statsNull} · 量能最高 ${b.volAccelMax ?? '—'} 倍${top}（门槛 1.8）· 本轮发出 ${b.emitted} 只 · 今日盘中累计 ${(b.emittedToday || 0) + b.emitted}/${b.cap ?? '—'}`;
+  let txt;
+  if (b.gate || !b.windowOpen || b.paused || (b.cap != null && b.emittedToday >= b.cap)) txt = `盘中评估 ${b.time}：${b.note}`;
+  else {
+    const top = b.volAccelTop && b.volAccelTop[0] ? `（最高 ${b.volAccelTop[0].code}）` : '';
+    txt = `盘中评估 ${b.time}：预筛入围 ${b.preCount} 只 · 分钟拉取成功 ${b.minuteOk}/失败 ${b.minuteFail + b.statsNull} · 量能最高 ${b.volAccelMax ?? '—'} 倍${top}（门槛 1.8）· 本轮发出 ${b.emitted} 只 · 今日盘中累计 ${(b.emittedToday || 0) + b.emitted}/${b.cap ?? '—'}`;
+  }
+  const c = st.cScan;
+  if (c) {
+    const topTxt = c.top && c.top.length ? `（合格前列 ${c.top.slice(0, 3).map((t) => `${t.name}${t.score}`).join('、')}）` : '';
+    txt += ` · 尾盘评估 ${c.time}：预筛 ${c.pre} 只 · 合格 ${c.qualified} 只${topTxt} · 本轮发出 ${c.emitted} 只 · 今日尾盘累计 ${c.today}/${c.cap}`;
+  }
+  el.textContent = txt;
 }
 
 function renderLadder(ladder) {

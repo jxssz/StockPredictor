@@ -61,6 +61,11 @@ tr.just-in td { background: #eef4fb; transition: background-color 1.2s ease; }
 tbody td { transition: background-color .45s ease; }
 tr.rowflash-up td { background-color: #fbdcdc !important; transition: background-color .08s; }
 tr.rowflash-down td { background-color: #d8f0e0 !important; transition: background-color .08s; }
+/* 当日触线行：触 -3% 止损线整行浅红底、触 +6% 止盈线浅绿底（A股红涨绿跌，止损=风险红） */
+tr.breach-stop td { background-color: #fdecec; }
+tr.breach-take td { background-color: #e8f6ec; }
+.breach-txt { color: #b91c1c; }
+tr.breach-take .breach-txt { color: #15803d; }
 .empty { color: #66788f; padding: 12px 2px; }
 .small { font-size: 12.5px; color: #66788f; }
 .trigger { white-space: normal; text-align: left; color: #5b6b82; font-size: 12.5px; min-width: 260px; }
