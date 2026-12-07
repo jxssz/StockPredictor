@@ -58,7 +58,7 @@ function renderSignals(signals, dataDate) {
   const ordered = [...signals].sort((a, b) => {
     const ga = grp(a), gb = grp(b);
     if (ga !== gb) return ga - gb;
-    if (ga === 1) return (b.scoreCurrent ?? b.score ?? 0) - (a.scoreCurrent ?? a.score ?? 0) || a.id - b.id;
+    if (ga === 1) return (b.scoreCurrent ?? -1) - (a.scoreCurrent ?? -1) || a.id - b.id; // 无重算分的旧公式信号沉底，不拿旧分排名
     return a.id - b.id;
   });
   let rank = 0;
@@ -80,7 +80,7 @@ function renderSignals(signals, dataDate) {
       <td>${when}</td><td>${s.signal_price}</td>
       <td data-price="${s.code}">${s.nowPrice ?? '—'}</td>
       <td data-float="${s.code}" class="${pctClass(s.floatPct)}">${fmtPct(s.floatPct)}</td>
-      <td>${s.scoreCurrent ?? s.score}${rankTxt}</td><td class="l">${status}</td>
+      <td>${s.scoreCurrent ?? '—'}${rankTxt}</td><td class="l">${status}</td>
       <td class="l small">止损 ${s.stopPrice ?? '—'} / 止盈 ${s.takePrice ?? '—'} / 高开≥2%竞价卖</td></tr>`;
   }).join('');
   box.innerHTML = `<div class="tbl-wrap"><table><thead><tr>

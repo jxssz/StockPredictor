@@ -445,6 +445,25 @@ console.log('[unit] state.breach 透出 + scanReplay 实盘日防 demo 污染');
   await engB.scanReplay();
   const demos = ledB.listSignals({ date: '2026-12-07' }).filter((s) => s.demo);
   ok(demos.length === 0, '实盘日 scanReplay 不追加 demo 信号');
+
+  // 展示分持久化：v1 竞价信号重算后落账，重启（新 Engine）回读；未重算的 v1 实盘信号不回潮旧分
+  const rawIns = ledB.db.prepare(`INSERT INTO signals
+    (signal_date, signal_time, code, name, board, channel, signal_price, score, reason, demo, created_at)
+    VALUES (?,?,?,?,?,?,?,?,?,?,?)`);
+  const aucId = Number(rawIns.run('2026-12-07', '09:25', '600013', '竞价旧分股', '主板', 'auction', 14.4, 88,
+    '昨涨停 + 竞价高开1.6% 量比(估算)2.6', 0, '2026-12-07T01:25:00.000Z').lastInsertRowid);
+  engB.quotes.set('600013', { code: '600013', price: 14.55, floatCapYi: 80 });
+  await engB.refreshDisplayScores();
+  ok(engB._displayScores.get(aucId) === 86, `v1 竞价信号展示分重算（88 → ${engB._displayScores.get(aucId)}）`);
+  ok(ledB.listDisplayScores().some((d) => d.signal_id === aucId && d.score === 86), '展示分重算落账持久化');
+  const engB2 = new Engine(ledB, () => {});
+  ok(engB2._displayScores.get(aucId) === 86, '重启后回读已落账展示分');
+  const intraId = Number(rawIns.run('2026-12-07', '11:04', '600014', '盘中旧分股', '主板', 'intraday', 33.03, 100,
+    '涨幅11.928% 突破日内高点 · 15分钟量能3.8倍 · 站上分时均价', 0, '2026-12-07T03:04:00.000Z').lastInsertRowid);
+  engB2.dataDate = '2026-12-07';
+  engB2.quotes.set('600014', { code: '600014', price: 30.85, open: 30.01, high: 33.11, low: 29.77 });
+  const sigE = engB2.state().signals.find((s) => s.id === intraId);
+  ok(sigE && sigE.scoreCurrent === null && sigE.scoreFormula === 'v1', '未重算的 v1 实盘信号展示分=null（不回潮旧分）');
 }
 
 console.log(fails ? `\n${fails} FAILURES` : '\nALL TEST3 PASSED');
