@@ -74,7 +74,7 @@ function renderSignals(signals, dataDate) {
       <td>${when}</td><td>${s.signal_price}</td>
       <td data-price="${s.code}">${s.nowPrice ?? '—'}</td>
       <td data-float="${s.code}" class="${pctClass(s.floatPct)}">${fmtPct(s.floatPct)}</td>
-      <td>${s.scoreCurrent ?? s.score}${rankTxt}${s.scoreFormula === 'v1' ? `<div class="small">旧公式分 ${s.score}</div>` : ''}</td><td class="l">${status}</td>
+      <td>${s.scoreCurrent ?? s.score}${rankTxt}</td><td class="l">${status}</td>
       <td class="l small">止损 ${s.stopPrice ?? '—'} / 止盈 ${s.takePrice ?? '—'} / 高开≥2%竞价卖</td></tr>`;
   }).join('');
   box.innerHTML = `<div class="tbl-wrap"><table><thead><tr>
