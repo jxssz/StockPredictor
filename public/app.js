@@ -2,7 +2,7 @@
 // 纯表格渲染，行内无按钮、不做详情跳转。价格变动只做 300ms 数字颜色闪烁，无位移动画。
 const $ = (id) => document.getElementById(id);
 const CH = { auction: '竞价预判', intraday: '盘中上车', tail: '尾盘预判' };
-const priceCell = new Map(); // code -> {el, price}
+const priceCell = new Map(); // code -> {el, price, signalPrice?, prevClose?, pctEl?}
 let lastTickAt = Date.now();
 
 const pctClass = (v) => (v == null ? 'flat' : (v > 0 ? 'up' : (v < 0 ? 'down' : 'flat')));
@@ -60,7 +60,7 @@ function renderSignals(signals) {
       <td class="l">${s.board}</td><td class="l">${CH[s.channel] || s.channel}</td>
       <td>${s.signal_time}</td><td>${s.signal_price}</td>
       <td data-price="${s.code}">${s.nowPrice ?? '—'}</td>
-      <td class="${pctClass(s.floatPct)}">${fmtPct(s.floatPct)}</td>
+      <td data-float="${s.code}" class="${pctClass(s.floatPct)}">${fmtPct(s.floatPct)}</td>
       <td>${s.score}</td><td class="l">${status}</td>
       <td class="l small">高开≥2%卖 / +6%止盈 / −3%止损 / 次日收盘卖</td></tr>`;
   }).join('');
@@ -69,7 +69,17 @@ function renderSignals(signals) {
     <th>信号时间</th><th>信号价</th><th>现价</th><th>浮动%</th><th>分数</th><th class="l">状态</th><th class="l">出场规则</th>
     </tr></thead><tbody>${rows}</tbody></table></div>`;
   priceCell.clear();
-  box.querySelectorAll('[data-price]').forEach((el) => priceCell.set(el.dataset.price, { el, price: parseFloat(el.textContent) || null }));
+  const sigMap = new Map(signals.map((s) => [s.code, s]));
+  const floatEls = new Map();
+  box.querySelectorAll('[data-float]').forEach((el) => floatEls.set(el.dataset.float, el));
+  box.querySelectorAll('[data-price]').forEach((el) => {
+    const s = sigMap.get(el.dataset.price);
+    priceCell.set(el.dataset.price, {
+      el, price: parseFloat(el.textContent) || null,
+      signalPrice: s ? s.signal_price : null, // 浮动% = 现价/信号价 - 1
+      pctEl: floatEls.get(el.dataset.price) || null,
+    });
+  });
 }
 
 function renderCandidates(list) {
@@ -77,12 +87,22 @@ function renderCandidates(list) {
   if (!list.length) { box.innerHTML = '<div class="empty">暂无候选。</div>'; return; }
   const rows = list.map((c) => `<tr>
     <td class="l">${c.code}</td><td class="l">${c.name}</td><td class="l">${c.board}</td>
-    <td data-price="${c.code}">${c.price}</td><td class="${pctClass(c.pct)}">${fmtPct(c.pct)}</td>
+    <td data-price="${c.code}">${c.price}</td><td data-pct="${c.code}" class="${pctClass(c.pct)}">${fmtPct(c.pct)}</td>
     <td class="trigger">${c.trigger}</td></tr>`).join('');
   box.innerHTML = `<div class="tbl-wrap"><table><thead><tr><th class="l">代码</th><th class="l">名称</th><th class="l">板块</th>
     <th>现价</th><th>涨幅</th><th class="l">等什么触发条件</th></tr></thead><tbody>${rows}</tbody></table></div>`;
+  const candMap = new Map(list.map((c) => [c.code, c]));
+  const pctEls = new Map();
+  box.querySelectorAll('[data-pct]').forEach((el) => pctEls.set(el.dataset.pct, el));
   box.querySelectorAll('[data-price]').forEach((el) => {
-    if (!priceCell.has(el.dataset.price)) priceCell.set(el.dataset.price, { el, price: parseFloat(el.textContent) || null });
+    if (priceCell.has(el.dataset.price)) return; // 信号行已注册（带 signalPrice），优先
+    const c = candMap.get(el.dataset.price);
+    // 候选行无 prevClose 字段：由渲染时的 price 与 pct 反推（pct 为 2 位小数，反推误差 <0.01%）
+    const prevClose = c && c.pct > -100 ? c.price / (1 + c.pct / 100) : null;
+    priceCell.set(el.dataset.price, {
+      el, price: parseFloat(el.textContent) || null,
+      prevClose, pctEl: pctEls.get(el.dataset.price) || null,
+    });
   });
 }
 
@@ -130,6 +150,17 @@ function applyQuotes(quotes) {
       setTimeout(() => cell.el.classList.remove('flash-up', 'flash-down'), 320);
     }
     cell.price = q.price;
+    // 同步重算百分比格：信号行浮动%（对信号价）/ 候选行涨幅%（对昨收反推值）
+    if (cell.pctEl) {
+      let v = null;
+      if (cell.signalPrice) v = (q.price / cell.signalPrice - 1) * 100;
+      else if (cell.prevClose) v = (q.price / cell.prevClose - 1) * 100;
+      if (v != null && Number.isFinite(v)) {
+        const r = +v.toFixed(2);
+        cell.pctEl.textContent = fmtPct(r);
+        cell.pctEl.className = pctClass(r);
+      }
+    }
   }
 }
 

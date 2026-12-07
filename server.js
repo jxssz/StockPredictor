@@ -176,8 +176,11 @@ const server = http.createServer(async (req, res) => {
   }
 });
 
-// ── 定时循环：全市场快照 60s（实盘）/ 订阅行情 5s / 心跳 15s / 结算 10min ──
+// ── 定时循环：全市场快照 60s（实盘）/ 订阅行情 5s / 心跳 15s / 全量快照广播 30s / 结算 10min ──
 setInterval(() => emit('heartbeat', { ts: Date.now(), delaySec: engine.delaySec(), mode: engine.mode }), 15000);
+// 每 30s 向所有 SSE 客户端广播一次全量 snapshot：候选/梯队/情绪/预选/信号状态
+// 不依赖 quote 增量与手动刷新即保持新鲜（客户端断开清理沿用 clients 集合与 emit 的剔除逻辑）
+setInterval(() => { augmentedState().then((st) => emit('snapshot', st)).catch(() => {}); }, 30000);
 setInterval(() => { engine.refreshSubscribed().catch(() => {}); }, 5000);
 setInterval(() => { engine.refreshSnapshot().catch(() => {}); }, 60000);
 setInterval(() => { runSettlements(ledger, (s) => emit('settle', s)).catch(() => {}); }, 600000);
