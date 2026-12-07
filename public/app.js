@@ -50,15 +50,19 @@ function renderPreAuction(st) {
     <th class="l">昨日状态</th><th class="l">说明</th></tr></thead><tbody>${rows}</tbody></table></div>`;
 }
 
-function renderSignals(signals) {
+function renderSignals(signals, dataDate) {
   const box = $('signals');
-  if (!signals.length) { box.innerHTML = '<div class="empty">今日暂无信号。平台宁可空仓，不凑数发信号。</div>'; return; }
+  if (!signals.length) { box.innerHTML = '<div class="empty">暂无已锁定信号。平台宁可空仓，不凑数发信号。</div>'; return; }
   const rows = signals.map((s) => {
-    const status = s.settled ? `已结算 ${s.exit_reason} ${fmtPct(s.ret_pct)}` : '持有中（T+1 结算）';
+    // 出场状态：已结算 / 盘中已触发出场条件（止盈待收盘确认）/ 昨日信号待结算 / 今日信号持有中
+    const status = s.settled ? `已结算 ${s.exit_reason} ${fmtPct(s.ret_pct)}`
+      : s.exitTrigger ? `已触发${s.exitTrigger.exit_reason}${s.exitTrigger.final ? '，结算中' : '（待收盘确认）'}`
+      : s.pending ? '待结算（T+1 进行中）' : '持有中（T+1 结算）';
+    const when = s.signal_date && dataDate && s.signal_date !== dataDate ? `${s.signal_date.slice(5)} ${s.signal_time}` : s.signal_time;
     return `<tr class="sig-row">
       <td class="l">${s.code}</td><td class="l">${s.name}${s.demo ? ' <span class="badge replay">回放</span>' : ''}</td>
       <td class="l">${s.board}</td><td class="l">${CH[s.channel] || s.channel}</td>
-      <td>${s.signal_time}</td><td>${s.signal_price}</td>
+      <td>${when}</td><td>${s.signal_price}</td>
       <td data-price="${s.code}">${s.nowPrice ?? '—'}</td>
       <td data-float="${s.code}" class="${pctClass(s.floatPct)}">${fmtPct(s.floatPct)}</td>
       <td>${s.score}</td><td class="l">${status}</td>
@@ -136,7 +140,7 @@ function renderState(st) {
   else badge.hidden = true;
   updateDelay(st.delaySec, st.mode, st.lastQuoteAt);
   renderPreAuction(st);
-  renderSignals(st.signals || []); renderCandidates(st.candidates || []); renderBScan(st); renderLadder(st.ladder || []);
+  renderSignals(st.signals || [], st.dataDate); renderCandidates(st.candidates || []); renderBScan(st); renderLadder(st.ladder || []);
 }
 
 function updateDelay(delaySec, mode, lastQuoteAt) {
@@ -197,6 +201,7 @@ function connect() {
   es.addEventListener('quote', (e) => { applyQuotes(JSON.parse(e.data)); });
   es.addEventListener('signal', () => refresh());
   es.addEventListener('settle', () => refresh());
+  es.addEventListener('exit_trigger', () => refresh());
   es.addEventListener('heartbeat', (e) => { const d = JSON.parse(e.data); updateDelay(d.delaySec, d.mode, new Date().toISOString()); });
   es.onerror = () => { /* EventSource 自动重连 */ };
 }

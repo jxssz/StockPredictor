@@ -9,6 +9,7 @@ import path from 'node:path';
 import { Ledger } from './lib/ledger.js';
 import { Engine, boardStatusAt, prevBoardStatus } from './lib/engine.js';
 import { parseSinaDailyRows, parseSinaMinuteRows, minuteStats, tradingOffsetOf } from './lib/quotes.js';
+import { evaluateExitTrigger, exitRetPct } from './lib/settle.js';
 
 let fails = 0;
 const ok = (cond, msg) => { console.log((cond ? '  ok ' : '  FAIL ') + msg); if (!cond) fails++; };
@@ -276,6 +277,48 @@ console.log('[quotes] 新浪兜底解析与量能窗口（2026-12-07 腾讯 WAF 
   ['0935', '0940', '0945', '0950', '0955', '1000', '1005'].forEach((t, i) => { cum += i < 4 ? 500 : 1000; pts5.push({ time: t, price: 10, cumVol: cum }); });
   const s5 = minuteStats(pts5);
   ok(s5 && Math.abs(s5.volAccel - 2) < 1e-9, 'minuteStats 5分钟点：最近3根/前3根 = 2.0（同口径）');
+}
+
+console.log('[exit-trigger] 盘中出场触发与昨日信号可见性');
+{
+  const tGap = evaluateExitTrigger(10, { open: 10.25, high: 10.4, low: 10.1 });
+  ok(tGap?.final && tGap.exit_price === 10.25 && tGap.exit_reason === '高开≥2%竞价卖', '高开触发 final，开盘价卖');
+  const tStop = evaluateExitTrigger(10, { open: 10.05, high: 10.7, low: 9.65 });
+  ok(tStop?.final && tStop.exit_price === 9.7 && tStop.exit_reason === '止损-3%', '同日双触按止损 final（保守口径）');
+  const tTake = evaluateExitTrigger(10, { open: 10.05, high: 10.65, low: 9.9 });
+  ok(tTake && !tTake.final && tTake.exit_price === 10.6, '止盈触发 provisional 待收盘确认');
+  ok(evaluateExitTrigger(10, { open: 10.05, high: 10.3, low: 9.85 }) === null, '未触任何线不触发');
+  ok(evaluateExitTrigger(10, { open: 0, high: 0, low: 0 }) === null, '无开盘价不触发');
+  ok(exitRetPct(10, 9.7) === -3.15, '止损收益扣 0.15% 成本 = -3.15%');
+
+  // 可见性 + 触发落账：昨日未结算信号跨日仍在 state；final 触发当场结算（demo 同走结算）；止盈只记事件
+  const dirX = fs.mkdtempSync(path.join(os.tmpdir(), 'spv2-test3x-'));
+  const ledX = new Ledger(dirX);
+  const yday = weekdays(1)[0];
+  const sigX = ledX.addSignal({ signal_date: yday, signal_time: '09:25', code: '600041', name: '触发甲', board: '主板', channel: 'auction', signal_price: 10, score: 70, reason: 't', demo: 1 });
+  const sigY = ledX.addSignal({ signal_date: yday, signal_time: '14:45', code: '600042', name: '触发乙', board: '主板', channel: 'tail', signal_price: 20, score: 70, reason: 't', demo: 0 });
+  const sigOld = ledX.addSignal({ signal_date: weekdays(2)[0], signal_time: '09:25', code: '600043', name: '旧结算', board: '主板', channel: 'auction', signal_price: 5, score: 70, reason: 't', demo: 0 });
+  ledX.addSettlement(sigOld.id, { settle_date: yday, exit_price: 5.1, exit_reason: '次日收盘卖', ret_pct: 1.85 });
+  ledX.cacheKlines('600041', [bar(yday, 10, 10, 10.1, 9.9, 10000)]);
+  ledX.cacheKlines('600042', [bar(yday, 20, 20, 20.2, 19.8, 10000)]);
+  const engX = new Engine(ledX, () => {});
+  engX.mode = 'live'; engX.dataDate = today;
+  const qt = `${today.replaceAll('-', '')}100000`;
+  engX.quotes.set('600041', { code: '600041', price: 9.6, open: 9.9, high: 10.0, low: 9.6, volume: 5000, time: qt });
+  engX.quotes.set('600042', { code: '600042', price: 21.4, open: 20.2, high: 21.4, low: 20.1, volume: 5000, time: qt }); // 开盘未达高开线、高点触止盈 → provisional
+  const st0 = engX.state();
+  ok(st0.signals.some((s) => s.id === sigX.id && s.pending), '昨日未结算信号跨日在 state 可见且 pending');
+  ok(st0.pendingCount === 2, 'state.pendingCount 统计昨日待结算数');
+  ok(!st0.signals.some((s) => s.id === sigOld.id), '昨日已结算信号不在首页 signals（转复盘历史）');
+  await engX.checkExitTriggers();
+  const st1 = engX.state();
+  const x1 = st1.signals.find((s) => s.id === sigX.id);
+  ok(x1?.settled && x1.exit_reason === '止损-3%' && x1.exit_price === 9.7, '止损 final 触发当场结算（demo 同走结算）');
+  const y1 = st1.signals.find((s) => s.id === sigY.id);
+  ok(y1 && !y1.settled && y1.exitTrigger?.exit_reason === '止盈+6%' && y1.exitTrigger.final === false, '止盈触发记事件待收盘确认，未提前结算');
+  ok(ledX.listExitTriggers().length === 2, '触发事件落账 2 条');
+  await engX.checkExitTriggers();
+  ok(ledX.listExitTriggers().length === 2, '重复检查不重复记触发事件');
 }
 
 console.log(fails ? `\n${fails} FAILURES` : '\nALL TEST3 PASSED');
