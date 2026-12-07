@@ -1,6 +1,6 @@
 // StockPredictor V2 — Node 24 零依赖服务
 // 铁律：所有 GET 接口只读、绝不改状态；改状态只有 POST /api/scan 且必须带 env SCAN_TOKEN。
-// SPEC2：首页服务端直出（boot 内嵌当前 state）、回放只读接口 /api/replay*、三大指数顶栏。
+// 规格说明2：首页服务端直出（boot 内嵌当前 state）、回放只读接口 /api/replay*、三大指数顶栏。
 import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -123,7 +123,7 @@ const server = http.createServer(async (req, res) => {
         return sendJSON(res, 200, { items: ledger.listSignals({ date, limit: 1000 }) });
       }
       if (p === '/api/review') return sendJSON(res, 200, ledger.stats());
-      // ── 回放只读接口（SPEC2） ──
+      // ── 回放只读接口（规格说明2） ──
       if (p === '/api/replay/dates') {
         const dates = await tradingDates();
         return sendJSON(res, 200, { dates: dates.slice(-20).reverse() });
