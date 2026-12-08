@@ -17,8 +17,10 @@
 <main>
   <section class="panel">
   <div class="panel-h"><h2>总账</h2><span class="sub">正式信号，已结算口径；回放演示单独统计，不混入战绩</span></div>
-  <div class="cards" id="stats"></div>
+  <div class="cards" id="mainStats"></div>
+  <div class="cards" id="stats" style="margin-top:10px"></div>
   <div class="cards" id="demoStats" style="margin-top:10px"></div>
+  <div class="small" id="nonMainNote" style="margin-top:6px"></div>
   </section>
   <section class="panel">
   <div class="panel-h"><h2>累计收益曲线</h2><span class="sub">正式信号，单位 %，逐笔累加</span></div>
@@ -96,7 +98,14 @@ document.getElementById('nextDay').onclick = (e) => { e.preventDefault(); shiftD
 document.getElementById('allDays').onclick = (e) => { e.preventDefault(); day = null; loadDetail(); };
 (async () => {
   const st = await (await fetch('/api/review')).json();
-  statCards(document.getElementById('stats'), '正式', st.live, st.totalSignals);
+  if (st.byBoard) {
+    statCards(document.getElementById('mainStats'), '可执行·主板', st.byBoard.main, st.totalMain);
+    const nm = st.byBoard.nonMain;
+    document.getElementById('nonMainNote').textContent = nm.n
+      ? `非主板信号 ${nm.n} 笔（胜率 ${nm.winRate}% · 期望/笔 ${fp(nm.expectancy)} · 累计 ${fp(nm.cumRet)}）：用户无交易资格，不计入可执行战绩，仅账本留痕（主板资格过滤已上线，此后不再新发）。`
+      : '';
+  }
+  statCards(document.getElementById('stats'), '正式·全量', st.live, st.totalSignals);
   statCards(document.getElementById('demoStats'), '回放演示', st.demo, st.totalDemo);
   document.getElementById('byChannel').innerHTML = aggTable(st.byChannel, '通道');
   document.getElementById('byScore').innerHTML = aggTable(st.byScore, '分数段');
