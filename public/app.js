@@ -105,8 +105,13 @@ function renderCandidates(list, st) {
   const box = $('candidates');
   if (!list.length) {
     const b = st && st.bScan;
-    const blocked = st && st.mode === 'live' && b && (b.paused || b.gate || (b.cap != null && b.emittedToday >= b.cap));
-    box.innerHTML = `<div class="empty">${blocked ? '盘中通道今日已达上限（或已暂停），候选触发也不会转信号，故不再展示。' : '暂无候选。'}</div>`;
+    let msg = '暂无候选。';
+    if (st && st.mode === 'live' && b) {
+      if (b.gate) msg = '情绪冰点，盘中通道关闭，候选不展示（闸门打开后自动恢复）。';
+      else if (b.paused) msg = '盘中通道已暂停，候选不展示。';
+      else if (b.cap != null && b.emittedToday >= b.cap) msg = '盘中通道今日已达上限，候选触发也不会转信号，故不再展示。';
+    }
+    box.innerHTML = `<div class="empty">${msg}</div>`;
     return;
   }
   const rows = list.map((c) => `<tr>
