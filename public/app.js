@@ -50,7 +50,7 @@ function renderPreAuction(st) {
     <th class="l">昨日状态</th><th class="l">说明</th></tr></thead><tbody>${rows}</tbody></table></div>`;
 }
 
-function renderSignals(signals, dataDate) {
+function renderSignals(signals, dataDate, mode) {
   const box = $('signals');
   if (!signals.length) { box.innerHTML = '<div class="empty">暂无已锁定信号。平台宁可空仓，不凑数发信号。</div>'; return; }
   // 排序：昨日待结算在前（先处理出场）→ 今日未结算按期望分从高到低（买入决策序）→ 已结算沉底（只看结果）
@@ -73,7 +73,7 @@ function renderSignals(signals, dataDate) {
       : s.pending ? '待结算（T+1 进行中）' : '持有中（T+1 结算）';
     // 日期前缀按真实今天判断（回放模式 dataDate 是回放日，按它判断会把今天的信号标日期、昨天的反而不标）
     const todayStr = new Date().toLocaleDateString('sv-SE'); // YYYY-MM-DD（本地时区）
-    const when = s.signal_date && (st.mode === 'replay' || s.signal_date !== todayStr) ? `${s.signal_date.slice(5)} ${s.signal_time}` : s.signal_time;
+    const when = s.signal_date && (mode === 'replay' || s.signal_date !== todayStr) ? `${s.signal_date.slice(5)} ${s.signal_time}` : s.signal_time;
     const rankTxt = grp(s) === 1 ? ` <span class="small">#${++rank}</span>` : ''; // 名次只给今日可决策信号
     const rowCls = !s.settled && s.breach ? ` sig-row breach-${s.breach}` : ' sig-row';
     return `<tr class="${rowCls}">
@@ -176,7 +176,7 @@ function renderState(st) {
   else badge.hidden = true;
   updateDelay(st.delaySec, st.mode, st.lastQuoteAt);
   renderPreAuction(st);
-  renderSignals(st.signals || [], st.dataDate); renderCandidates(st.candidates || [], st); renderBScan(st); renderLadder(st.ladder || []);
+  renderSignals(st.signals || [], st.dataDate, st.mode); renderCandidates(st.candidates || [], st); renderBScan(st); renderLadder(st.ladder || []);
 }
 
 function updateDelay(delaySec, mode, lastQuoteAt) {
