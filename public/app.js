@@ -62,7 +62,19 @@ function renderSignals(signals, dataDate, mode) {
     return a.id - b.id;
   });
   let rank = 0;
+  // 分组展示（2026-12-10 用户要求）：昨日待出场 / 今日信号 / 已结算 三组分隔，
+  // 一眼分清「要处理出场的」「今天可买的」「已成历史的」，不再靠日期前缀猜。
+  const GRP_HEAD = [
+    { t: '昨日待出场', hint: 'T+1 出场判定中，触线即按规则卖出' },
+    { t: '今日信号', hint: '按期望分排序，#1 为首选' },
+    { t: '已结算', hint: '结果已定，仅供复盘' },
+  ];
+  const grpCount = [0, 0, 0]; ordered.forEach((s) => grpCount[grp(s)]++);
+  let lastGrp = -1;
   const rows = ordered.map((s) => {
+    const g = grp(s);
+    let head = '';
+    if (g !== lastGrp) { lastGrp = g; head = `<tr class="grp-head grp-${g}"><td colspan="11">${GRP_HEAD[g].t} · ${grpCount[g]} 只<span class="small">（${GRP_HEAD[g].hint}）</span></td></tr>`; }
     // 出场状态：已结算 / 盘中已触发出场条件（止盈待收盘确认）/ 当日已触 -3%/+6% 线 /
     // 昨日信号待结算 / 今日信号持有中。触线只提示不卖出：当日买入受 T+1 约束，明日按出场规则处理。
     const breachTxt = s.breach === 'stop' ? '已触-3%止损线 · 明日T+1处理'
@@ -75,8 +87,8 @@ function renderSignals(signals, dataDate, mode) {
     const todayStr = new Date().toLocaleDateString('sv-SE'); // YYYY-MM-DD（本地时区）
     const when = s.signal_date && (mode === 'replay' || s.signal_date !== todayStr) ? `${s.signal_date.slice(5)} ${s.signal_time}` : s.signal_time;
     const rankTxt = grp(s) === 1 ? ` <span class="small">#${++rank}</span>` : ''; // 名次只给今日可决策信号
-    const rowCls = !s.settled && s.breach ? ` sig-row breach-${s.breach}` : ' sig-row';
-    return `<tr class="${rowCls}">
+    const rowCls = ' sig-row' + (!s.settled && s.breach ? ` breach-${s.breach}` : '') + (g === 0 ? ' pending-row' : '') + (g === 2 ? ' settled-row' : '');
+    return `${head}<tr class="${rowCls}">
       <td class="l">${s.code}</td><td class="l">${s.name}${s.demo ? ' <span class="badge replay">回放</span>' : ''}<div class="small">${s.reason || ''}</div></td>
       <td class="l">${s.board}</td><td class="l">${CH[s.channel] || s.channel}</td>
       <td>${when}</td><td>${s.signal_price}</td>

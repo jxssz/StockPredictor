@@ -54,6 +54,11 @@ tbody tr:hover { background: #eef4fb; }
 td.l, th.l { text-align: left; }
 tbody tr:last-child td { border-bottom: none; }
 tr.sig-row td:first-child { box-shadow: inset 3px 0 0 #2563eb; }
+tr.grp-head td { background-color: #f3f4f6; color: #374151; font-weight: 600; font-size: 13px; padding: 6px 10px; border-top: 2px solid #d1d5db; text-align: left; }
+tr.grp-head.grp-0 td { box-shadow: inset 3px 0 0 #d97706; }
+tr.pending-row td:first-child { box-shadow: inset 3px 0 0 #d97706; }
+tr.settled-row td { color: #6b7280; }
+tr.settled-row td:first-child { box-shadow: inset 3px 0 0 #d1d5db; }
 tr.just-in td { background: #eef4fb; transition: background-color 1.2s ease; }
 .up { color: #c81e1e; } .down { color: #1a8a4a; } .flat { color: #66788f; }
 .flash-up { color: #c81e1e !important; transition: color .3s; }
