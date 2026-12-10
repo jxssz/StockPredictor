@@ -71,7 +71,9 @@ function renderSignals(signals, dataDate) {
       : s.exitTrigger ? `已触发${s.exitTrigger.exit_reason}${s.exitTrigger.final ? '，结算中' : '（待收盘确认）'}`
       : breachTxt ? `<b class="breach-txt">${breachTxt}</b>`
       : s.pending ? '待结算（T+1 进行中）' : '持有中（T+1 结算）';
-    const when = s.signal_date && dataDate && s.signal_date !== dataDate ? `${s.signal_date.slice(5)} ${s.signal_time}` : s.signal_time;
+    // 日期前缀按真实今天判断（回放模式 dataDate 是回放日，按它判断会把今天的信号标日期、昨天的反而不标）
+    const todayStr = new Date().toLocaleDateString('sv-SE'); // YYYY-MM-DD（本地时区）
+    const when = s.signal_date && (st.mode === 'replay' || s.signal_date !== todayStr) ? `${s.signal_date.slice(5)} ${s.signal_time}` : s.signal_time;
     const rankTxt = grp(s) === 1 ? ` <span class="small">#${++rank}</span>` : ''; // 名次只给今日可决策信号
     const rowCls = !s.settled && s.breach ? ` sig-row breach-${s.breach}` : ' sig-row';
     return `<tr class="${rowCls}">
