@@ -117,7 +117,16 @@ function renderSignals(signals, dataDate, mode) {
 
 function renderCandidates(list, st) {
   const box = $('candidates');
-  if (!list.length) {
+  // 待确认行：已触发盘中条件、正在 15 分钟守住确认期（确认后才锁定为信号）
+  const pend = (st && st.bPending) || [];
+  const pendHtml = pend.length ? `<div class="tbl-wrap"><table><tbody>${pend.map((p) => {
+    const hold = p.nowPrice != null ? (p.nowPrice / p.triggerPrice - 1) * 100 : null;
+    return `<tr class="pending-confirm"><td class="l">${p.code}</td><td class="l">${p.name} <span class="badge confirm">待确认</span></td>
+    <td class="l">触发 ${p.triggerTime} @${p.triggerPrice}</td><td>${p.nowPrice ?? '—'}</td>
+    <td class="${pctClass(hold)}">${hold == null ? '—' : fmtPct(hold)}</td>
+    <td class="trigger">守住触发价满 15 分钟才锁定（期间跌破 99% 放弃）</td></tr>`;
+  }).join('')}</tbody></table></div>` : '';
+  if (!list.length && !pend.length) {
     const b = st && st.bScan;
     let msg = '暂无候选。';
     if (st && st.mode === 'live' && b) {
@@ -132,8 +141,8 @@ function renderCandidates(list, st) {
     <td class="l">${c.code}</td><td class="l">${c.name}</td><td class="l">${c.board}</td>
     <td data-price="${c.code}">${c.price}</td><td data-pct="${c.code}" class="${pctClass(c.pct)}">${fmtPct(c.pct)}</td>
     <td class="trigger">${c.trigger}</td></tr>`).join('');
-  box.innerHTML = `<div class="tbl-wrap"><table><thead><tr><th class="l">代码</th><th class="l">名称</th><th class="l">板块</th>
-    <th>现价</th><th>涨幅</th><th class="l">等什么触发条件</th></tr></thead><tbody>${rows}</tbody></table></div>`;
+  box.innerHTML = pendHtml + (list.length ? `<div class="tbl-wrap"><table><thead><tr><th class="l">代码</th><th class="l">名称</th><th class="l">板块</th>
+    <th>现价</th><th>涨幅</th><th class="l">等什么触发条件</th></tr></thead><tbody>${rows}</tbody></table></div>` : '<div class="empty">暂无候选。</div>');
   const candMap = new Map(list.map((c) => [c.code, c]));
   const pctEls = new Map();
   box.querySelectorAll('[data-pct]').forEach((el) => pctEls.set(el.dataset.pct, el));

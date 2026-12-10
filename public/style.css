@@ -24,6 +24,8 @@ header.top nav a.on { color: #2563a8; font-weight: 600; }
 .badge { display: inline-block; border: 1px solid #c9d4e2; border-radius: 999px; padding: 0 8px; font-size: 12px; color: #40506a; background: #f4f7fa; }
 .badge.warn { border-color: #d8a400; color: #8a6d00; background: #fffbe6; }
 .badge.replay { border-color: #9db8d6; color: #2563a8; background: #eef4fb; }
+.badge.confirm { border-color: #d8a400; color: #8a6d00; background: #fffbe6; }
+tr.pending-confirm td { background-color: #fffdf2; }
 .badge.prev-up { border-color: #e5b4b4; color: #c81e1e; background: #fdf3f3; }
 .badge.prev-broken { border-color: #ecc9a3; color: #b25e00; background: #fdf6ec; }
 .btn { display: inline-block; border: 1px solid #2563a8; color: #2563a8; background: #fff; border-radius: 6px;

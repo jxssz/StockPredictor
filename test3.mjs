@@ -7,7 +7,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { Ledger } from './lib/ledger.js';
-import { Engine, boardStatusAt, prevBoardStatus, hardFilter, channelRemain, pausedChannels, bExpectationScore, selectByExpectation, CHANNEL_CAPS, channelCaps, recomputeDisplayScore, scoreFormulaOf, ladderStale, bGateBlock, highAgeMinutes } from './lib/engine.js';
+import { Engine, boardStatusAt, prevBoardStatus, hardFilter, channelRemain, pausedChannels, bExpectationScore, selectByExpectation, CHANNEL_CAPS, channelCaps, recomputeDisplayScore, scoreFormulaOf, ladderStale, bGateBlock, highAgeMinutes, confirmDecision } from './lib/engine.js';
 import { isMainBoard } from './lib/board.js';
 import { parseSinaDailyRows, parseSinaMinuteRows, minuteStats, tradingOffsetOf } from './lib/quotes.js';
 import { evaluateExitTrigger, exitRetPct, intradayBreach } from './lib/settle.js';
@@ -386,6 +386,11 @@ console.log('[board-cap] 主板资格 / 通道上限 / 期望分排序 / 暂停�
   ok(bGateBlock({ vwapExtPct: 2.9, highAgeMin: 10, price: 10.5, high: 10.5, coverageMin: 60 }) === null, '闸门内正常放行');
   const agePts = [{ time: '0930', price: 10, cumVol: 1 }, { time: '1005', price: 10.8, cumVol: 2 }, { time: '1104', price: 10.7, cumVol: 3 }];
   ok(highAgeMinutes(agePts, '11:04') === 59, '高点年龄：10:05 高点距 11:04 为 59 分钟');
+  // 两段确认（2026-12-10 拍板）：守住触发价才锁定
+  ok(confirmDecision({ price: 19.6, triggerPrice: 19.48, windowLow: 19.33 }) === 'confirm', '确认：东瑞守住触发价');
+  ok(confirmDecision({ price: 5.12, triggerPrice: 5.13, windowLow: 5.11 }) === 'discard', '确认：哈药确认价低于触发价放弃');
+  ok(confirmDecision({ price: 5.2, triggerPrice: 5.13, windowLow: 5.05 }) === 'discard', '确认：期间跌破99%放弃');
+  ok(confirmDecision({ price: null, triggerPrice: 5.13, windowLow: 5.11 }) === 'wait', '确认：无数据等待');
   ok(channelCaps({}).intraday === 3 && channelCaps({ SP_CAP_INTRADAY: '2' }).intraday === 2 && channelCaps({ SP_CAP_TAIL: '0' }).tail === 0 && channelCaps({ SP_CAP_AUCTION: 'x' }).auction === 3, '通道上限可配置 SP_CAP_*（非法值回退默认）');
 
   const outCap = engC._finishBScan({ time: '13:05', gate: false, windowOpen: true, paused: false, cap: 3, emittedToday: 3, qualified: 0, preCount: 30, minuteOk: 30, minuteFail: 0, statsNull: 0, emitted: 0, volAccelTop: [{ code: '600001', name: 'x', pct: 3, volAccel: 2.5, vwapOk: true }], note: '' });
