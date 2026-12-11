@@ -121,7 +121,7 @@ function renderCandidates(list, st) {
   const pend = (st && st.bPending) || [];
   const pendHtml = pend.length ? `<div class="tbl-wrap"><table><tbody>${pend.map((p) => {
     const hold = p.nowPrice != null ? (p.nowPrice / p.triggerPrice - 1) * 100 : null;
-    return `<tr class="pending-confirm"><td class="l">${p.code}</td><td class="l">${p.name} <span class="badge confirm">待确认</span></td>
+    return `<tr class="pending-confirm"><td class="l">${p.code}</td><td class="l">${p.name} <span class="badge confirm">待确认</span>${p.sector ? `<div class="small">${p.sector}</div>` : ''}</td>
     <td class="l">触发 ${p.triggerTime} @${p.triggerPrice}</td><td>${p.nowPrice ?? '—'}</td>
     <td class="${pctClass(hold)}">${hold == null ? '—' : fmtPct(hold)}</td>
     <td class="trigger">守住触发价满 15 分钟才锁定（期间跌破 99% 放弃）</td></tr>`;
