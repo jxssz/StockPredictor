@@ -138,7 +138,7 @@ function renderCandidates(list, st) {
     return;
   }
   const rows = list.map((c) => `<tr>
-    <td class="l">${c.code}</td><td class="l">${c.name}</td><td class="l">${c.board}</td>
+    <td class="l">${c.code}</td><td class="l">${c.name}${c.sectorLeader ? ' <span class="badge confirm">板块龙头</span>' : ''}${c.sector ? `<div class="small">${c.sector}${c.sectorUp3 >= 3 ? ` · 板块${c.sectorUp3}只涨超3%` : ''}</div>` : ''}</td><td class="l">${c.board}</td>
     <td data-price="${c.code}">${c.price}</td><td data-pct="${c.code}" class="${pctClass(c.pct)}">${fmtPct(c.pct)}</td>
     <td class="trigger">${c.trigger}</td></tr>`).join('');
   box.innerHTML = pendHtml + (list.length ? `<div class="tbl-wrap"><table><thead><tr><th class="l">代码</th><th class="l">名称</th><th class="l">板块</th>

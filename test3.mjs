@@ -7,7 +7,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { Ledger } from './lib/ledger.js';
-import { Engine, boardStatusAt, prevBoardStatus, hardFilter, channelRemain, pausedChannels, bExpectationScore, selectByExpectation, CHANNEL_CAPS, channelCaps, recomputeDisplayScore, scoreFormulaOf, ladderStale, bGateBlock, highAgeMinutes, confirmDecision } from './lib/engine.js';
+import { Engine, boardStatusAt, prevBoardStatus, hardFilter, channelRemain, pausedChannels, bExpectationScore, selectByExpectation, CHANNEL_CAPS, channelCaps, recomputeDisplayScore, scoreFormulaOf, ladderStale, bGateBlock, highAgeMinutes, confirmDecision, fastPathDecision, sectorStatsOf, isSectorLeader } from './lib/engine.js';
 import { isMainBoard } from './lib/board.js';
 import { parseSinaDailyRows, parseSinaMinuteRows, minuteStats, tradingOffsetOf } from './lib/quotes.js';
 import { evaluateExitTrigger, exitRetPct, intradayBreach } from './lib/settle.js';
@@ -391,6 +391,24 @@ console.log('[board-cap] 主板资格 / 通道上限 / 期望分排序 / 暂停�
   ok(confirmDecision({ price: 5.12, triggerPrice: 5.13, windowLow: 5.11 }) === 'discard', '确认：哈药确认价低于触发价放弃');
   ok(confirmDecision({ price: 5.2, triggerPrice: 5.13, windowLow: 5.05 }) === 'discard', '确认：期间跌破99%放弃');
   ok(confirmDecision({ price: null, triggerPrice: 5.13, windowLow: 5.11 }) === 'wait', '确认：无数据等待');
+  // 强势/封板路径（2026-12-11）：冲板不等横盘
+  ok(fastPathDecision({ pct: 8.8, volAccel: 4.1, price: 18.3, high: 18.34, vwapExtPct: 6.4, sealed: false }) === 'fast', '强势：横店10:20冲板立即确认');
+  ok(fastPathDecision({ pct: 10.02, volAccel: 1.2, price: 18.55, high: 18.55, vwapExtPct: 7.8, sealed: true }) === 'seal', '强势：封板确认');
+  ok(fastPathDecision({ pct: 8.8, volAccel: 1.5, price: 18.3, high: 18.34, vwapExtPct: 6.4, sealed: false }) === null, '强势：量能不足不直锁');
+  ok(fastPathDecision({ pct: 6.0, volAccel: 3.0, price: 10.5, high: 10.5, vwapExtPct: 2.0, sealed: false }) === null, '强势：未到临板走横盘确认');
+  // 板块龙头：最先启动 + 涨势最猛 + 板块共振
+  const secMap = { '603103': '影视院线', '002905': '影视院线', '300251': '影视院线', '002739': '影视院线' };
+  const secQuotes = [
+    { code: '603103', name: '横店影视', price: 17.8, pct: 5.6, prevClose: 16.86, volume: 1 },
+    { code: '002905', name: '金逸影视', price: 8.5, pct: 3.4, prevClose: 8.22, volume: 1 },
+    { code: '300251', name: '光线传媒', price: 10, pct: 3.1, prevClose: 9.7, volume: 1 },
+    { code: '002739', name: '万达电影', price: 12, pct: 1.2, prevClose: 11.86, volume: 1 },
+  ];
+  const secSt = sectorStatsOf(secQuotes, secMap).get('影视院线');
+  ok(secSt.leaderCode === '603103' && secSt.up3 === 3, '龙头：板块统计（涨幅第一+3只涨超3%）');
+  ok(isSectorLeader(secQuotes[0], secSt, 43, 43) === true, '龙头：首波启动判定为龙头');
+  ok(isSectorLeader(secQuotes[0], secSt, 70, 43) === false, '龙头：晚启动27分钟不是首波');
+  ok(isSectorLeader(secQuotes[1], secSt, 43, 43) === false, '龙头：跟风股不是龙头');
   ok(channelCaps({}).intraday === 3 && channelCaps({ SP_CAP_INTRADAY: '2' }).intraday === 2 && channelCaps({ SP_CAP_TAIL: '0' }).tail === 0 && channelCaps({ SP_CAP_AUCTION: 'x' }).auction === 3, '通道上限可配置 SP_CAP_*（非法值回退默认）');
 
   const outCap = engC._finishBScan({ time: '13:05', gate: false, windowOpen: true, paused: false, cap: 3, emittedToday: 3, qualified: 0, preCount: 30, minuteOk: 30, minuteFail: 0, statsNull: 0, emitted: 0, volAccelTop: [{ code: '600001', name: 'x', pct: 3, volAccel: 2.5, vwapOk: true }], note: '' });
